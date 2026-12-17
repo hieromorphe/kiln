@@ -77,16 +77,23 @@ export function Studio() {
     setPrefsReady(true);
     let next: StudioEngine | null = null;
     let cancelled = false;
-    void import("@/composer/engine").then(({ StudioEngine: Engine }) => {
-      if (cancelled) return;
-      next = new Engine();
-      next.setListener((snapshot) => {
-        if (alive.current) setSnap(snapshot);
+    void import("@/composer/engine")
+      .then(({ StudioEngine: Engine }) => {
+        if (cancelled) return;
+        next = new Engine();
+        next.setListener((snapshot) => {
+          if (alive.current) setSnap(snapshot);
+        });
+        next.setMode(loadPrefs().mode);
+        engineRef.current = next;
+        setEngine(next);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const text = errorText(err);
+        setLastError(text);
+        setNotice({ tone: "error", text: `The 3D view did not start. ${text}` });
       });
-      next.setMode(loadPrefs().mode);
-      engineRef.current = next;
-      setEngine(next);
-    });
     void import("@/composer/scene-store").then(({ sceneInfo }) =>
       sceneInfo().then((info) => {
         if (!cancelled) setSavedScene(info);
@@ -1018,7 +1025,7 @@ export function Studio() {
               </p>
               <input
                 ref={folderRef}
-                className="sr-only"
+                className="file-pick"
                 type="file"
                 multiple
                 onChange={(event) => {
@@ -1030,7 +1037,7 @@ export function Studio() {
               />
               <input
                 ref={filesRef}
-                className="sr-only"
+                className="file-pick"
                 type="file"
                 multiple
                 accept=".obj,.ply,.mtl,.png,.jpg,.jpeg,.webp,.tif,.tiff,.glb,.gltf,.bin"

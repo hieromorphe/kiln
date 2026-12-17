@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kiln</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (function () {
+        var hovering = false;
+        function accept(event) {
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        }
+        window.addEventListener("dragenter", accept, true);
+        window.addEventListener(
+          "dragover",
+          function (event) {
+            accept(event);
+            if (!hovering) {
+              hovering = true;
+              window.dispatchEvent(new CustomEvent("kiln-drag-state", { detail: true }));
+            }
+          },
+          true,
+        );
+        window.addEventListener(
+          "dragleave",
+          function (event) {
+            if (event.relatedTarget) return;
+            hovering = false;
+            window.dispatchEvent(new CustomEvent("kiln-drag-state", { detail: false }));
+          },
+          true,
+        );
+        window.addEventListener(
+          "drop",
+          function (event) {
+            event.preventDefault();
+            hovering = false;
+            var files = event.dataTransfer ? Array.from(event.dataTransfer.files) : [];
+            var paths = [];
+            var pathForFile = window.kiln && window.kiln.pathForFile;
+            if (pathForFile) {
+              for (var i = 0; i < files.length; i++) {
+                var found = pathForFile(files[i]);
+                if (found) paths.push(found);
+              }
+            }
+            if (paths.length === 0 && event.dataTransfer) {
+              var listed = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain") || "";
+              listed.split(/\r?\n/).forEach(function (line) {
+                line = line.trim();
+                if (!line || line.charAt(0) === "#" || line.indexOf("file:") !== 0) return;
+                try {
+                  var pathname = decodeURIComponent(new URL(line).pathname);
+                  if (/^\/[A-Za-z]:/.test(pathname)) pathname = pathname.slice(1);
+                  if (pathname) paths.push(pathname);
+                } catch (err) {}
+              });
+            }
+            window.dispatchEvent(new CustomEvent("kiln-native-drop", { detail: { paths: paths, fileCount: files.length } }));
+          },
+          true,
+        );
+      })();
+    </script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

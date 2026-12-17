@@ -1,0 +1,741 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0c0e12"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#14181f"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="Kiln"
+            android:src="@drawable/ic_mark" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="10dp"
+            android:layout_weight="1"
+            android:letterSpacing="0.14"
+            android:text="KILN"
+            android:textColor="#ebe7e0"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/diag"
+            style="@style/KilnIcon"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:text="∿"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#14181f"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp">
+
+        <Button
+            android:id="@+id/modeComposer"
+            style="@style/KilnButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="4dp"
+            android:layout_weight="1"
+            android:text="Scene Composer" />
+
+        <Button
+            android:id="@+id/modeExporter"
+            style="@style/KilnButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="4dp"
+            android:layout_weight="1"
+            android:text="Model Exporter" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/viewport"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#090b0e">
+
+        <studio.kiln.KilnSurfaceView
+            android:id="@+id/surface"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/emptyCard"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="36dp"
+                android:layout_marginBottom="28dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:id="@+id/emptyKicker"
+                    style="@style/KilnLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Empty scene" />
+
+                <TextView
+                    android:id="@+id/emptyTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="Drop a scan folder"
+                    android:textColor="#ebe7e0"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/emptyNote"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="OBJ, PLY, GLB, and glTF. Add more than one, then compose the scene."
+                    android:textColor="#939aa6"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/notice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/bg_field"
+            android:padding="10dp"
+            android:textColor="#ebe7e0"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#14181f"
+        android:paddingLeft="6dp"
+        android:paddingTop="4dp"
+        android:paddingRight="6dp"
+        android:paddingBottom="4dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_seg"
+                android:orientation="horizontal"
+                android:padding="2dp">
+
+                <Button
+                    android:id="@+id/toolMove"
+                    style="@style/KilnIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:text="✥" />
+
+                <Button
+                    android:id="@+id/toolRotate"
+                    style="@style/KilnIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginLeft="2dp"
+                    android:text="↻" />
+
+                <Button
+                    android:id="@+id/toolScale"
+                    style="@style/KilnIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginLeft="2dp"
+                    android:text="⚖" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/frame"
+                style="@style/KilnIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="6dp"
+                android:text="⛶" />
+
+            <Button
+                android:id="@+id/full"
+                style="@style/KilnIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="4dp"
+                android:text="⤢" />
+
+            <Button
+                android:id="@+id/camera"
+                style="@style/KilnIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="4dp"
+                android:text="◉" />
+
+            <Button
+                android:id="@+id/grid"
+                style="@style/KilnIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="4dp"
+                android:text="#" />
+
+            <Button
+                android:id="@+id/axes"
+                style="@style/KilnIcon"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginLeft="4dp"
+                android:text="┼" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <ScrollView
+        android:id="@+id/sheet"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.9"
+        android:background="#14181f"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:id="@+id/diagPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_field"
+                android:orientation="vertical"
+                android:padding="10dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/diagBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="#939aa6"
+                    android:textSize="12sp" />
+
+                <CheckBox
+                    android:id="@+id/groundCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Ground on load"
+                    android:textColor="#ebe7e0" />
+
+                <CheckBox
+                    android:id="@+id/centerCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Center on load"
+                    android:textColor="#ebe7e0" />
+
+                <CheckBox
+                    android:id="@+id/backCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Show backfaces"
+                    android:checked="true"
+                    android:textColor="#ebe7e0" />
+
+                <CheckBox
+                    android:id="@+id/lowCheck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Low-memory textures"
+                    android:textColor="#ebe7e0" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/loadLabel"
+                style="@style/KilnLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Models" />
+
+            <TextView
+                android:id="@+id/loadNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Drop a folder, or add OBJ, PLY, GLB, and glTF files and arrange them."
+                android:textColor="#939aa6"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/openFolder"
+                    style="@style/KilnButton.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Open folder" />
+
+                <Button
+                    android:id="@+id/addFiles"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:layout_weight="1"
+                    android:text="Add files" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/samples"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Load sample fragments" />
+
+            <Button
+                android:id="@+id/compose"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Compose scene" />
+
+            <TextView
+                android:id="@+id/composeNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Garden (x), Forest (x, y), or Multiverse (x, y, z). Nothing is dropped onto a ground. Locked models stay where they are."
+                android:textColor="#939aa6"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Decimate large scans"
+                android:textColor="#939aa6"
+                android:textSize="12sp" />
+
+            <Spinner
+                android:id="@+id/decimate"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_field" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="The phone keeps the full scan unless you pick a triangle budget. Textures stay."
+                android:textColor="#939aa6"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/modelList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/showAll"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Show all" />
+
+                <Button
+                    android:id="@+id/hideAll"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Hide all" />
+
+                <Button
+                    android:id="@+id/clear"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Clear" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/placeLabel"
+                style="@style/KilnLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Transform" />
+
+            <EditText
+                android:id="@+id/nameField"
+                style="@style/KilnField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:hint="Name"
+                android:inputType="text"
+                android:singleLine="true" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/center"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Center" />
+
+                <Button
+                    android:id="@+id/ground"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Ground" />
+
+                <Button
+                    android:id="@+id/reset"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Reset" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/duplicate"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Duplicate" />
+
+                <Button
+                    android:id="@+id/normals"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:text="Fix normals" />
+
+                <Button
+                    android:id="@+id/trim"
+                    style="@style/KilnButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Trim empty" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Drag a colored axis to move, rotate, or scale. Drag empty space to turn the view. Pinch to zoom."
+                android:textColor="#939aa6"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/poseX"
+                    style="@style/KilnField"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:hint="X"
+                    android:inputType="numberDecimal|numberSigned" />
+
+                <EditText
+                    android:id="@+id/poseY"
+                    style="@style/KilnField"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="4dp"
+                    android:layout_weight="1"
+                    android:hint="Y"
+                    android:inputType="numberDecimal|numberSigned" />
+
+                <EditText
+                    android:id="@+id/poseZ"
+                    style="@style/KilnField"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Z"
+                    android:inputType="numberDecimal|numberSigned" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/longest"
+                    style="@style/KilnField"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6dp"
+                    android:layout_weight="1"
+                    android:hint="Longest side"
+                    android:inputType="numberDecimal" />
+
+                <Button
+                    android:id="@+id/applySize"
+                    style="@style/KilnButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Apply size" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="The scan’s own size, in the file’s units. Nothing changes until you press Apply size."
+                android:textColor="#939aa6"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/exportLabel"
+                style="@style/KilnLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Export" />
+
+            <EditText
+                android:id="@+id/fileName"
+                style="@style/KilnField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:hint="Filename"
+                android:inputType="text"
+                android:singleLine="true" />
+
+            <LinearLayout
+                android:id="@+id/enhanceBlock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/KilnLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="AI texture" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/enhance2"
+                        style="@style/KilnButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginRight="4dp"
+                        android:layout_weight="1"
+                        android:text="Fast 2×" />
+
+                    <Button
+                        android:id="@+id/enhance4"
+                        style="@style/KilnButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="4dp"
+                        android:layout_weight="1"
+                        android:text="Fast 4×" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/enhanceHigh"
+                    style="@style/KilnButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="High 2×" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Fast is the slim model, at 2× or 4×. High is the same medium 2× model as the web app. The phone keeps the long side at 512, 384, or 256."
+                    android:textColor="#939aa6"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/cameraSave"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Save screenshot" />
+
+            <Button
+                android:id="@+id/export"
+                style="@style/KilnButton.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Download GLB" />
+
+            <Button
+                android:id="@+id/exportGltf"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Download glTF" />
+
+            <Button
+                android:id="@+id/exportObj"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Download OBJ + MTL" />
+
+            <Button
+                android:id="@+id/exportWeb"
+                style="@style/KilnButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Save for web" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="GLB is one file. glTF and OBJ come as a zip so the buffer, MTL, and photos stay together. Save for web thins to about 1 million triangles and about 1 million points, caps textures at 2048, and Meshopt-compresses the geometry. This view stays full quality."
+                android:textColor="#939aa6"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#14181f"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingTop="6dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/footerLeft"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="0 models · 0 triangles · ~0 B"
+            android:textColor="#939aa6"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/footerRight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Single model · 0 visible"
+            android:textColor="#939aa6"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

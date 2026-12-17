@@ -1,0 +1,14 @@
+node_modules
+desktop
+android
+artifacts
+screenshots
+attachments
+.vercel
+.output
+dist
+*.exe
+*.apk
+*.aab
+*.jks
+keystore.properties

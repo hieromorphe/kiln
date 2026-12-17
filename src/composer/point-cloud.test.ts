@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BoxGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { countPoints, countTriangles, isPoints } from "./materials.ts";
+import { replaceMeshesWithPoints } from "./point-cloud.ts";
+
+test("a mesh becomes points and keeps its material color", () => {
+  const root = new Group();
+  const material = new MeshStandardMaterial({ color: 0x3366ff, vertexColors: false });
+  root.add(new Mesh(new BoxGeometry(1, 1, 1), material));
+  const swap = replaceMeshesWithPoints(root, 100);
+  assert.equal(countTriangles(root), 0);
+  assert.ok(swap.points > 0);
+  assert.ok(swap.points <= 24);
+  root.traverse((obj) => {
+    if (!isPoints(obj)) return;
+    const color = obj.geometry.getAttribute("color");
+    assert.ok(Math.abs(color.getX(0) - material.color.r) < 1e-4);
+    assert.ok(Math.abs(color.getY(0) - material.color.g) < 1e-4);
+    assert.ok(Math.abs(color.getZ(0) - material.color.b) < 1e-4);
+  });
+});
+
+test("vertex colors are kept when the mesh uses them", () => {
+  const geometry = new BoxGeometry(1, 1, 1);
+  const position = geometry.getAttribute("position");
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 1) {
+    colors[i * 3] = 0.2;
+    colors[i * 3 + 1] = 0.8;
+    colors[i * 3 + 2] = 0.4;
+  }
+  geometry.setAttribute("color", new BufferAttribute(colors, 3));
+  const root = new Group();
+  root.add(new Mesh(geometry, new MeshStandardMaterial({ color: 0xffffff, vertexColors: true })));
+  replaceMeshesWithPoints(root);
+  root.traverse((obj) => {
+    if (!isPoints(obj)) return;
+    const color = obj.geometry.getAttribute("color");
+    assert.ok(Math.abs(color.getX(0) - 0.2) < 1e-4);
+    assert.ok(Math.abs(color.getY(0) - 0.8) < 1e-4);
+    assert.ok(Math.abs(color.getZ(0) - 0.4) < 1e-4);
+  });
+});
+
+test("a nested mesh stays in the scene after the parents become points", () => {
+  const root = new Group();
+  const parent = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0xffffff }));
+  const child = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), new MeshStandardMaterial({ color: 0x00ff00 }));
+  child.position.set(0, 2, 0);
+  parent.add(child);
+  root.add(parent);
+  const swap = replaceMeshesWithPoints(root);
+  assert.equal(countTriangles(root), 0);
+  assert.equal(countPoints(root), 48);
+  assert.equal(swap.detached.length, 2);
+  root.updateWorldMatrix(true, true);
+  const ys: number[] = [];
+  root.traverse((obj) => {
+    if (!isPoints(obj)) return;
+    const position = obj.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i += 1) {
+      const point = new Vector3(position.getX(i), position.getY(i), position.getZ(i)).applyMatrix4(obj.matrixWorld);
+      ys.push(point.y);
+    }
+  });
+  assert.ok(ys.some((y) => y > 1.5));
+  assert.ok(ys.some((y) => y < 1));
+});
+
+test("a dense mesh is thinned to the point budget", () => {
+  const root = new Group();
+  root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
+  const swap = replaceMeshesWithPoints(root, 5);
+  assert.ok(swap.source > swap.points);
+  assert.equal(swap.points, 5);
+});
+
+test("a mesh with two materials samples both colors", () => {
+  const geometry = new BoxGeometry(1, 1, 1);
+  const index = geometry.getIndex();
+  assert.ok(index);
+  geometry.clearGroups();
+  const half = Math.floor(index.count / 2);
+  geometry.addGroup(0, half, 0);
+  geometry.addGroup(half, index.count - half, 1);
+  const red = new MeshStandardMaterial({ color: 0xff0000 });
+  const blue = new MeshStandardMaterial({ color: 0x0000ff });
+  const root = new Group();
+  root.add(new Mesh(geometry, [red, blue]));
+  replaceMeshesWithPoints(root);
+  const seen = new Set<string>();
+  root.traverse((obj) => {
+    if (!isPoints(obj)) return;
+    const color = obj.geometry.getAttribute("color");
+    for (let i = 0; i < color.count; i += 1) {
+      seen.add(color.getX(i) > color.getZ(i) ? "red" : "blue");
+    }
+  });
+  assert.ok(seen.has("red"));
+  assert.ok(seen.has("blue"));
+});

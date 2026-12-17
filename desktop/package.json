@@ -1,0 +1,58 @@
+{
+  "name": "kiln",
+  "productName": "Kiln",
+  "private": true,
+  "version": "1.0.42",
+  "description": "Kiln desktop. The same scene composer, outside the browser tab.",
+  "author": "Kiln",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "studio.kiln.desktop",
+    "productName": "Kiln",
+    "executableName": "Kiln",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "npmRebuild": false,
+    "files": [
+      "electron/**/*",
+      "renderer/**/*",
+      "node_modules/koffi/**/*",
+      "!node_modules/koffi/build/koffi/linux*/**",
+      "!node_modules/koffi/build/koffi/darwin*/**",
+      "!node_modules/koffi/build/koffi/freebsd*/**",
+      "!node_modules/koffi/build/koffi/openbsd*/**",
+      "!node_modules/koffi/build/koffi/musl*/**",
+      "!node_modules/koffi/build/koffi/win32_ia32/**",
+      "!node_modules/koffi/build/koffi/win32_arm64/**"
+    ],
+    "asarUnpack": [
+      "electron/decimate-worker.cjs",
+      "node_modules/koffi/build/koffi/win32_x64/koffi.node"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "Kiln-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "koffi": "^2.14.1"
+  }
+}

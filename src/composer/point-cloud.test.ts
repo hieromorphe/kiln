@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BoxGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
-import { countPoints, countTriangles, isPoints } from "./materials.ts";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Points, PointsMaterial, Vector3 } from "three";
+import { countPoints, countTriangles, fitPointSize, isPoints, syncPointPixels } from "./materials.ts";
 import { replaceMeshesWithPoints } from "./point-cloud.ts";
 
 test("a mesh becomes points and keeps its material color", () => {
@@ -99,4 +99,23 @@ test("a mesh with two materials samples both colors", () => {
   });
   assert.ok(seen.has("red"));
   assert.ok(seen.has("blue"));
+});
+
+test("a sharper still view cannot shrink a point below one screen pixel", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0]), 3));
+  const root = new Group();
+  root.add(new Points(geometry, new PointsMaterial({ size: 0.001, sizeAttenuation: true })));
+  fitPointSize(root);
+  const material = (root.children[0] as Points).material as PointsMaterial;
+  const shader = {
+    uniforms: {} as { uMinPoint?: { value: number } },
+    vertexShader: "uniform float size;\nvoid main() {\n\tgl_PointSize = size;\n\t#include <logdepthbuf_vertex>\n}\n",
+  };
+  material.onBeforeCompile(shader as never, {} as never);
+  assert.match(shader.vertexShader, /gl_PointSize = max\(gl_PointSize, uMinPoint\)/);
+  syncPointPixels(root, 1);
+  assert.equal(shader.uniforms.uMinPoint?.value, 1);
+  syncPointPixels(root, 1.5);
+  assert.equal(shader.uniforms.uMinPoint?.value, 1.5);
 });

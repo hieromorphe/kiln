@@ -32,6 +32,7 @@ import {
   releaseObject,
   retainObject,
   setDoubleSide,
+  syncPointPixels,
 } from "@/composer/materials";
 import { centerRoot, finiteBox, groundRoot, scaleRootTo } from "@/composer/transform";
 import { clearRebaseAnchor } from "@/composer/rebase";
@@ -916,6 +917,7 @@ export class StudioEngine {
     // setViewport is in CSS pixels; the renderer multiplies by pixel ratio.
     this.renderer.setViewport(0, 0, width, height);
     this.renderer.setScissorTest(false);
+    syncPointPixels(this.scene, this.renderer.getPixelRatio());
     this.renderer.render(this.scene, this.camera);
     if (this.axesVisible && !this.interacting) {
       const size = 84;

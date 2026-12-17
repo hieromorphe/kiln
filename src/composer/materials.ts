@@ -351,6 +351,49 @@ export function countPoints(root: Object3D): number {
   return count;
 }
 
+type PointShader = {
+  uniforms: { uMinPoint?: { value: number } };
+  vertexShader: string;
+};
+
+let pointPixelFloor = 1;
+
+function keepPointCoverage(material: PointsMaterial) {
+  const data = material.userData as { pointMin?: boolean; pointShader?: PointShader };
+  if (data.pointMin) return;
+  data.pointMin = true;
+  material.customProgramCacheKey = () => "kiln-point-min";
+  material.onBeforeCompile = (shader) => {
+    const program = shader as unknown as PointShader;
+    program.uniforms.uMinPoint = { value: pointPixelFloor };
+    if (!program.vertexShader.includes("uniform float uMinPoint")) {
+      program.vertexShader = `uniform float uMinPoint;\n${program.vertexShader}`;
+    }
+    program.vertexShader = program.vertexShader.replace(
+      "#include <logdepthbuf_vertex>",
+      "gl_PointSize = max(gl_PointSize, uMinPoint);\n\t#include <logdepthbuf_vertex>",
+    );
+    data.pointShader = program;
+  };
+}
+
+/** One CSS pixel, in the renderer's device pixels. Stops the cloud dimming when the still view raises the pixel ratio. */
+export function syncPointPixels(root: Object3D, pixelRatio: number) {
+  pointPixelFloor = Math.max(1, pixelRatio);
+  root.traverse((obj) => {
+    if (!isPoints(obj)) return;
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const entry of list) {
+      if (!(entry instanceof PointsMaterial)) continue;
+      const data = entry.userData as { pointMin?: boolean; pointShader?: PointShader };
+      if (!data.pointMin) {
+        keepPointCoverage(entry);
+        entry.needsUpdate = true;
+      }
+      if (data.pointShader?.uniforms.uMinPoint) data.pointShader.uniforms.uMinPoint.value = pointPixelFloor;
+    }
+  });
+}
 export function fitPointSize(root: Object3D) {
   const size = new Vector3();
   root.traverse((obj) => {
@@ -366,6 +409,7 @@ export function fitPointSize(root: Object3D) {
     material.size = Math.max((diag / Math.sqrt(count)) * 0.85, diag * 0.0004);
     material.sizeAttenuation = true;
     if (obj.geometry.getAttribute("color")) material.vertexColors = true;
+    keepPointCoverage(material);
     material.needsUpdate = true;
   });
 }

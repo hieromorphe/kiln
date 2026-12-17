@@ -54,7 +54,7 @@ void engineScaleTo(int index, float meters);
 void engineSetPose(int index, float x, float y, float z, float yawDeg, float pitchDeg, float rollDeg, float scale);
 std::string enginePose(int index);
 void engineRename(int index, const std::string& name);
-bool engineBeginDrag(float x, float y);
+bool engineBeginDrag(float x, float y, float viewWidth, float viewHeight);
 void engineDrag(float x, float y);
 void engineSetTool(int tool);
 void engineSetGrid(bool on);

@@ -770,7 +770,7 @@ export function Studio() {
           </div>
           <div>
             <p className="brand-name">Kiln</p>
-            <p className="brand-sub">{desktop ? `Desktop app · ${import.meta.env.VITE_KILN_VERSION || "1.0.42"}` : "Web · 1.0.42"}</p>
+            <p className="brand-sub">{desktop ? `Desktop app · ${import.meta.env.VITE_KILN_VERSION || "1.0.43"}` : "Web · 1.0.43"}</p>
           </div>
         </div>
         <nav className="modes" aria-label="Studio mode">

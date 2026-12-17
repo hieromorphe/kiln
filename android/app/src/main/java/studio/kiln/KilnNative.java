@@ -121,7 +121,7 @@ public final class KilnNative {
 
     public static native void rename(int index, String name);
 
-    public static native boolean beginDrag(float x, float y);
+    public static native boolean beginDrag(float x, float y, float viewWidth, float viewHeight);
 
     public static native void drag(float x, float y);
 

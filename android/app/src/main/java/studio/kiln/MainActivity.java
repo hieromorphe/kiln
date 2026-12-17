@@ -11,8 +11,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -60,6 +62,8 @@ public final class MainActivity extends Activity {
     private View sheet;
     private View footer;
     private View toolbar;
+    private View topBar;
+    private View modeBar;
     private LinearLayout modelList;
     private EditText nameField;
     private EditText poseX;
@@ -111,6 +115,8 @@ public final class MainActivity extends Activity {
         sheet = findViewById(R.id.sheet);
         footer = findViewById(R.id.footer);
         toolbar = findViewById(R.id.toolbar);
+        topBar = findViewById(R.id.topBar);
+        modeBar = findViewById(R.id.modeBar);
         modelList = findViewById(R.id.modelList);
         nameField = findViewById(R.id.nameField);
         poseX = findViewById(R.id.poseX);
@@ -183,8 +189,13 @@ public final class MainActivity extends Activity {
         findViewById(R.id.frame).setOnClickListener(v -> glFrame());
         full.setOnClickListener(v -> {
             fullscreen = !fullscreen;
+            topBar.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+            modeBar.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
             sheet.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
             footer.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+            View panel = findViewById(R.id.diagPanel);
+            if (fullscreen && panel != null) panel.setVisibility(View.GONE);
+            sizeToolbar(fullscreen ? 0.75f : 1f);
             paintToggle(full, fullscreen);
         });
         findViewById(R.id.camera).setOnClickListener(v -> saveScreenshot());
@@ -331,6 +342,27 @@ public final class MainActivity extends Activity {
         glFrame();
     }
 
+    private void sizeToolbar(float scale) {
+        int px = Math.round(44f * getResources().getDisplayMetrics().density * scale);
+        float text = scale < 1f ? 12f : 16f;
+        resizeToolbar(toolbar, px, text);
+    }
+
+    private void resizeToolbar(View view, int px, float textSp) {
+        if (view instanceof Button) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            params.width = px;
+            params.height = px;
+            view.setLayoutParams(params);
+            ((Button) view).setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i += 1) resizeToolbar(group.getChildAt(i), px, textSp);
+        }
+    }
+
     private void setTool(int next) {
         tool = next;
         KilnNative.setTool(next);
@@ -412,7 +444,7 @@ public final class MainActivity extends Activity {
         long bytes = KilnNative.bytes();
         footerLeft.setText(count + " models · " + measureText() + " · ~" + formatBytes(bytes));
         footerRight.setText((exporter ? "Single model · " : "Scene · ") + KilnNative.visibleCount() + " visible");
-        diagBody.setText("Native app · " + KilnNative.version() + "\n" + footerLeft.getText() + "\n\nTrim empty drops a face only when every sample sits on blank border padding. Flat real surfaces stay. Drag a colored axis to transform. Drag empty space to orbit.");
+        diagBody.setText("Native app · " + KilnNative.version() + "\n" + footerLeft.getText() + "\n\nMove, Rotate, or Scale, then drag the model. Drag empty space to orbit. Full screen hides the top bars.");
         rebuildList();
         fillPose();
     }

@@ -39,6 +39,8 @@ bool dragOn = false;
 int dragAxis = -1;
 float dragX = 0;
 float dragY = 0;
+float dragScaleX = 1;
+float dragScaleY = 1;
 
 struct Piece {
   Mesh mesh;
@@ -456,6 +458,11 @@ void pushLine(std::vector<float>& packed, float x0, float y0, float z0, float x1
   packed.insert(packed.end(), {x0, y0, z0, r, g, b, x1, y1, z1, r, g, b});
 }
 
+float gizmoLength(const Piece& piece) {
+  const float span = std::max(piece.mesh.maxX - piece.mesh.minX, std::max(piece.mesh.maxY - piece.mesh.minY, piece.mesh.maxZ - piece.mesh.minZ));
+  return std::max(0.35f, span * std::max(piece.scale, 1e-4f) * 0.72f);
+}
+
 void drawOverlays(const float* proj, const float* view) {
   if (lineProgram == 0) return;
   float vp[16];
@@ -482,7 +489,7 @@ void drawOverlays(const float* proj, const float* view) {
       const float lz = (piece.mesh.minZ + piece.mesh.maxZ) * 0.5f;
       float origin[3];
       transformPoint(model, lx, ly, lz, origin[0], origin[1], origin[2]);
-      const float len = std::max(0.2f, std::max(piece.mesh.maxX - piece.mesh.minX, std::max(piece.mesh.maxY - piece.mesh.minY, piece.mesh.maxZ - piece.mesh.minZ)) * std::max(piece.scale, 1e-4f) * 0.55f);
+      const float len = gizmoLength(piece);
       float axes[3][3];
       for (int axis = 0; axis < 3; axis += 1) {
         float local[3] = {lx, ly, lz};
@@ -1127,6 +1134,48 @@ float segmentDistance(float px, float py, float ax, float ay, float bx, float by
   return std::sqrt(dx * dx + dy * dy);
 }
 
+bool modelMvp(const Piece& piece, float* mvp) {
+  float proj[16], view[16], model[16], mv[16];
+  currentCamera(proj, view);
+  pieceMatrix(piece, model);
+  multiply(mv, view, model);
+  multiply(mvp, proj, mv);
+  return true;
+}
+
+bool screenBox(const Piece& piece, float& minX, float& minY, float& maxX, float& maxY) {
+  float mvp[16];
+  modelMvp(piece, mvp);
+  bool any = false;
+  const float xs[2] = {piece.mesh.minX, piece.mesh.maxX};
+  const float ys[2] = {piece.mesh.minY, piece.mesh.maxY};
+  const float zs[2] = {piece.mesh.minZ, piece.mesh.maxZ};
+  for (float x : xs) {
+    for (float y : ys) {
+      for (float z : zs) {
+        float sx, sy;
+        if (!project(mvp, x, y, z, sx, sy)) continue;
+        if (!any) {
+          minX = maxX = sx;
+          minY = maxY = sy;
+          any = true;
+        } else {
+          minX = std::min(minX, sx);
+          minY = std::min(minY, sy);
+          maxX = std::max(maxX, sx);
+          maxY = std::max(maxY, sy);
+        }
+      }
+    }
+  }
+  return any;
+}
+
+void mapTouch(float& x, float& y, float viewWidth, float viewHeight) {
+  if (viewW > 0 && viewWidth > 1.f) x *= static_cast<float>(viewW) / viewWidth;
+  if (viewH > 0 && viewHeight > 1.f) y *= static_cast<float>(viewH) / viewHeight;
+}
+
 Piece* selectedPiece() {
   if (selected < 0 || selected >= static_cast<int>(pieces.size())) return nullptr;
   Piece& piece = pieces[selected];
@@ -1393,38 +1442,49 @@ void engineRename(int index, const std::string& name) {
   pieces[index].name = name;
 }
 
-bool engineBeginDrag(float x, float y) {
+bool engineBeginDrag(float x, float y, float viewWidth, float viewHeight) {
   std::lock_guard<std::mutex> lock(gate);
   dragOn = false;
+  dragScaleX = 1;
+  dragScaleY = 1;
+  mapTouch(x, y, viewWidth, viewHeight);
+  if (viewWidth > 1.f && viewW > 0) dragScaleX = static_cast<float>(viewW) / viewWidth;
+  if (viewHeight > 1.f && viewH > 0) dragScaleY = static_cast<float>(viewH) / viewHeight;
   Piece* piece = selectedPiece();
   if (!piece || piece->locked || !piece->mesh.ok) return false;
-  float proj[16], view[16], model[16], mv[16], mvp[16];
-  currentCamera(proj, view);
-  pieceMatrix(*piece, model);
-  multiply(mv, view, model);
-  multiply(mvp, proj, mv);
+  float mvp[16];
+  modelMvp(*piece, mvp);
   const float lx = (piece->mesh.minX + piece->mesh.maxX) * 0.5f;
   const float ly = (piece->mesh.minY + piece->mesh.maxY) * 0.5f;
   const float lz = (piece->mesh.minZ + piece->mesh.maxZ) * 0.5f;
-  float origin[3];
-  transformPoint(model, lx, ly, lz, origin[0], origin[1], origin[2]);
-  float osx, osy;
-  if (!project(mvp, lx, ly, lz, osx, osy)) return false;
-  const float len = std::max(0.2f, std::max(piece->mesh.maxX - piece->mesh.minX, std::max(piece->mesh.maxY - piece->mesh.minY, piece->mesh.maxZ - piece->mesh.minZ)) * std::max(piece->scale, 1e-4f) * 0.55f);
-  float best = 56.f;
+  float osx = 0, osy = 0;
+  const bool originOnScreen = project(mvp, lx, ly, lz, osx, osy);
+  const float len = gizmoLength(*piece);
+  const float slop = std::max(72.f, std::min(static_cast<float>(viewW), static_cast<float>(viewH)) * 0.07f);
+  float best = slop;
   int axis = -1;
-  for (int i = 0; i < 3; i += 1) {
-    float local[3] = {lx, ly, lz};
-    local[i] += len / std::max(piece->scale, 1e-4f);
-    float sx, sy;
-    if (!project(mvp, local[0], local[1], local[2], sx, sy)) continue;
-    const float dist = segmentDistance(x, y, osx, osy, sx, sy);
-    if (dist < best) {
-      best = dist;
-      axis = i;
+  if (originOnScreen) {
+    for (int i = 0; i < 3; i += 1) {
+      float local[3] = {lx, ly, lz};
+      local[i] += len / std::max(piece->scale, 1e-4f);
+      float sx, sy;
+      if (!project(mvp, local[0], local[1], local[2], sx, sy)) continue;
+      const float dist = segmentDistance(x, y, osx, osy, sx, sy);
+      if (dist < best) {
+        best = dist;
+        axis = i;
+      }
     }
   }
-  if (axis < 0) return false;
+  bool onModel = axis >= 0;
+  if (!onModel) {
+    float minX, minY, maxX, maxY;
+    if (screenBox(*piece, minX, minY, maxX, maxY)) {
+      const float pad = slop * 0.45f;
+      onModel = x >= minX - pad && x <= maxX + pad && y >= minY - pad && y <= maxY + pad;
+    }
+  }
+  if (!onModel) return false;
   dragOn = true;
   dragAxis = axis;
   dragX = x;
@@ -1436,35 +1496,64 @@ void engineDrag(float x, float y) {
   std::lock_guard<std::mutex> lock(gate);
   Piece* piece = selectedPiece();
   if (!dragOn || !piece || piece->locked) return;
+  x *= dragScaleX;
+  y *= dragScaleY;
   const float dx = x - dragX;
   const float dy = y - dragY;
   dragX = x;
   dragY = y;
+  if (tool == 2) {
+    piece->scale = std::max(1e-4f, piece->scale * std::exp(-dy * 0.007f));
+    return;
+  }
   if (tool == 1) {
     const float angle = dx * 0.01f;
     if (dragAxis == 0) piece->pitch += angle;
     else if (dragAxis == 1) piece->yaw += angle;
-    else piece->roll += angle;
+    else if (dragAxis == 2) piece->roll += angle;
+    else {
+      piece->yaw += dx * 0.008f;
+      piece->pitch = std::max(-3.14f, std::min(3.14f, piece->pitch + dy * 0.008f));
+    }
     return;
   }
-  if (tool == 2) {
-    piece->scale = std::max(1e-4f, piece->scale * std::exp(-dy * 0.008f));
+  const float visible = 2.f * std::max(distance, 1e-4f) * std::tan(0.45f);
+  const float perPixel = visible / static_cast<float>(std::max(viewH, 1));
+  if (dragAxis >= 0) {
+    float mvp[16];
+    modelMvp(*piece, mvp);
+    const float lx = (piece->mesh.minX + piece->mesh.maxX) * 0.5f;
+    const float ly = (piece->mesh.minY + piece->mesh.maxY) * 0.5f;
+    const float lz = (piece->mesh.minZ + piece->mesh.maxZ) * 0.5f;
+    float osx, osy, sx, sy;
+    if (!project(mvp, lx, ly, lz, osx, osy)) return;
+    float local[3] = {lx, ly, lz};
+    const float len = gizmoLength(*piece);
+    local[dragAxis] += len / std::max(piece->scale, 1e-4f);
+    if (!project(mvp, local[0], local[1], local[2], sx, sy)) return;
+    const float adx = sx - osx;
+    const float ady = sy - osy;
+    const float alen = std::sqrt(adx * adx + ady * ady);
+    if (alen < 8.f) return;
+    const float along = (dx * adx + dy * ady) / alen;
+    float model[16];
+    pieceMatrix(*piece, model);
+    float ax = model[dragAxis * 4];
+    float ay = model[dragAxis * 4 + 1];
+    float az = model[dragAxis * 4 + 2];
+    const float axisLen = std::sqrt(ax * ax + ay * ay + az * az);
+    if (axisLen < 1e-6f) return;
+    const float world = len * (along / alen);
+    piece->x += ax / axisLen * world;
+    piece->y += ay / axisLen * world;
+    piece->z += az / axisLen * world;
     return;
   }
-  float model[16];
-  pieceMatrix(*piece, model);
-  float ax = model[dragAxis * 4];
-  float ay = model[dragAxis * 4 + 1];
-  float az = model[dragAxis * 4 + 2];
-  const float len = std::sqrt(ax * ax + ay * ay + az * az);
-  if (len < 1e-6f) return;
-  ax /= len;
-  ay /= len;
-  az /= len;
-  const float amount = (dx - dy) * (distance / std::max(viewH, 1)) * 1.4f;
-  piece->x += ax * amount;
-  piece->y += ay * amount;
-  piece->z += az * amount;
+  float view[16], proj[16];
+  currentCamera(proj, view);
+  piece->x += (view[0] * dx - view[1] * dy) * perPixel;
+  piece->y += (view[4] * dx - view[5] * dy) * perPixel;
+  piece->z += (view[8] * dx - view[9] * dy) * perPixel;
 }
 
 void engineSetTool(int next) {

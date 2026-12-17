@@ -57,7 +57,7 @@ public final class KilnSurfaceView extends GLSurfaceView {
             lastX = midX(event);
             lastY = midY(event);
             lastSpan = count >= 2 ? span(event) : 0;
-            dragging = count == 1 && KilnNative.beginDrag(event.getX(), event.getY());
+            dragging = count == 1 && KilnNative.beginDrag(event.getX(), event.getY(), getWidth(), getHeight());
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {

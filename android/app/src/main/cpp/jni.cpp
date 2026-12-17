@@ -6,7 +6,7 @@
 #include <vector>
 
 #ifndef KILN_VERSION
-#define KILN_VERSION "1.0.41"
+#define KILN_VERSION "1.0.43"
 #endif
 
 static int gTriangles = 0;
@@ -175,7 +175,9 @@ extern "C" JNIEXPORT void JNICALL Java_studio_kiln_KilnNative_setPose(JNIEnv*, j
 }
 extern "C" JNIEXPORT jstring JNICALL Java_studio_kiln_KilnNative_pose(JNIEnv* env, jclass, jint index) { return env->NewStringUTF(enginePose(index).c_str()); }
 extern "C" JNIEXPORT void JNICALL Java_studio_kiln_KilnNative_rename(JNIEnv* env, jclass, jint index, jstring name) { engineRename(index, fromJava(env, name)); }
-extern "C" JNIEXPORT jboolean JNICALL Java_studio_kiln_KilnNative_beginDrag(JNIEnv*, jclass, jfloat x, jfloat y) { return engineBeginDrag(x, y) ? JNI_TRUE : JNI_FALSE; }
+extern "C" JNIEXPORT jboolean JNICALL Java_studio_kiln_KilnNative_beginDrag(JNIEnv*, jclass, jfloat x, jfloat y, jfloat viewWidth, jfloat viewHeight) {
+  return engineBeginDrag(x, y, viewWidth, viewHeight) ? JNI_TRUE : JNI_FALSE;
+}
 extern "C" JNIEXPORT void JNICALL Java_studio_kiln_KilnNative_drag(JNIEnv*, jclass, jfloat x, jfloat y) { engineDrag(x, y); }
 extern "C" JNIEXPORT void JNICALL Java_studio_kiln_KilnNative_setTool(JNIEnv*, jclass, jint tool) { engineSetTool(tool); }
 extern "C" JNIEXPORT void JNICALL Java_studio_kiln_KilnNative_setGrid(JNIEnv*, jclass, jboolean on) { engineSetGrid(on == JNI_TRUE); }

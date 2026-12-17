@@ -7,6 +7,7 @@
     android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#14181f"
@@ -44,6 +45,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/modeBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#14181f"
@@ -511,7 +513,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Drag a colored axis to move, rotate, or scale. Drag empty space to turn the view. Pinch to zoom."
+                android:text="Move, Rotate, or Scale, then drag the model. A colored axis keeps that drag on one axis. Drag empty space to turn the view. Pinch to zoom."
                 android:textColor="#939aa6"
                 android:textSize="12sp" />
 

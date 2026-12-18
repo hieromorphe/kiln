@@ -195,7 +195,7 @@ export function Studio() {
   const desktop = isDesktopApp();
   const phone = typeof window !== "undefined" && window.kiln?.phone === true;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.47";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.48";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -494,7 +494,7 @@ export function Studio() {
           ? preserved
             ? `${verb} each visible model. The arrangement is saved in this browser — reopen Kiln and choose Restore to keep editing.`
             : `${verb} each visible model. The arrangement could not be saved (${preserveError}).`
-          : `${verb} ${fileBase}.${prefs.format}.`;
+          : `${verb} the full composition as ${fileBase}.${prefs.format}.`;
       if (shot) {
         const shotKept = await downloadBlob(shot, `${safeName(fileBase)}.png`);
         if (!shotKept) {
@@ -537,7 +537,7 @@ export function Studio() {
         setNotice({ tone: "warn", text: "Save cancelled." });
         return;
       }
-      setNotice({ tone: "ok", text: result.note });
+      setNotice({ tone: "ok", text: `Saved the web version. ${result.note}` });
     } catch (err) {
       const text = errorText(err);
       setLastError(text);
@@ -1438,16 +1438,19 @@ export function Studio() {
               </label>
               <button type="button" className="btn btn-primary btn-block" disabled={Boolean(busy) || visibleCount === 0} onClick={() => void runExport("visible")}>
                 <Download size={16} />
-                Download {prefs.format.toUpperCase()}
+                Save composition
               </button>
+              <p className="note">
+                The full scene as {prefs.format.toUpperCase()}: every visible model, in its place, at the texture size above. This is the archive to keep.
+              </p>
               {prefs.mode === "composer" ? (
                 <>
                   <button type="button" className="btn btn-block" disabled={Boolean(busy) || visibleCount === 0} onClick={() => void runWebExport()}>
                     <Download size={16} />
-                    Save for web
+                    Save web version
                   </button>
                   <p className="note">
-                    Save for web thins the whole scene to about 1 million triangles and about 1 million points, caps textures at 2048, and Meshopt-compresses the geometry. The models in this view stay full quality. Download {prefs.format.toUpperCase()} is the uncompressed archive.
+                    A separate {fileBase || "scene"}-web.glb for a browser. About 1 million triangles, about 1 million points, textures at 2048. The composition in this view is not changed, and Save composition still writes the full file.
                   </p>
                   {desktop ? (
                     <>
@@ -1471,7 +1474,9 @@ export function Studio() {
                 </button>
               ) : null}
               <p className="note">
-                Save scene keeps every model, its place, and its lock in this browser so you can keep editing later. Export each model does that, then downloads a separate file for each visible model.
+                {prefs.mode === "composer"
+                  ? "Save scene keeps this arrangement in the app so you can reopen Kiln and choose Restore. It is not the file. Save composition writes the full file. Save web version writes the smaller one. Export each model does both the in-app save and a separate file for each visible model."
+                  : "Save scene keeps this model in the app so you can reopen Kiln and choose Restore. It is not the file. Save composition writes the full file."}
               </p>
               {savedScene ? (
                 <div className="callout">

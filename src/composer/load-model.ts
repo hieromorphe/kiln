@@ -465,10 +465,12 @@ function releaseBlobUrls(urls: string[], root: Object3D | null) {
     if (!isMesh(obj)) return;
     for (const material of materialsOf(obj)) {
       for (const texture of texturesOf(material)) {
-        const image = texture.image as HTMLImageElement | undefined;
+        const image = texture.image as HTMLImageElement | HTMLCanvasElement | undefined;
         if (image instanceof HTMLImageElement && image.src.startsWith("blob:")) live.add(image.src);
-        const kept = texture.userData.blobUrl;
-        if (typeof kept === "string") live.add(kept);
+        else if (!(image instanceof HTMLCanvasElement)) {
+          const kept = texture.userData.blobUrl;
+          if (typeof kept === "string") live.add(kept);
+        }
       }
     }
   });

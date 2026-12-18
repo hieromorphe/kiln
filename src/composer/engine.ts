@@ -75,6 +75,10 @@ export class StudioEngine {
   /** Longest edge of the visible scene. Zoom-out stops at twice this. */
   private sceneSpan = 1;
   private spanSize = new Vector3();
+  private sceneBounds = new Box3();
+  private offset = new Vector3();
+  private viewing = false;
+  private pointRatio = -1;
   private bounds = new Map<string, Box3>();
   private boundsDirty = true;
   private viewDirty = true;
@@ -139,18 +143,20 @@ export class StudioEngine {
     if (this.disposed) return;
     this.unmountRenderer();
     this.canvas = canvas;
+    const phone = typeof window !== "undefined" && window.kiln?.phone === true;
+    const antialias = !phone;
     let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
     try {
       gl =
         canvas.getContext("webgl2", {
-          antialias: true,
+          antialias,
           alpha: true,
           premultipliedAlpha: false,
           powerPreference: "high-performance",
           failIfMajorPerformanceCaveat: false,
         }) ||
         canvas.getContext("webgl", {
-          antialias: true,
+          antialias,
           alpha: true,
           premultipliedAlpha: false,
           powerPreference: "high-performance",
@@ -168,7 +174,7 @@ export class StudioEngine {
       this.renderer = new WebGLRenderer({
         canvas,
         context: gl,
-        antialias: true,
+        antialias,
         alpha: true,
         premultipliedAlpha: false,
         powerPreference: "high-performance",
@@ -227,6 +233,8 @@ export class StudioEngine {
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerCancel);
     canvas.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
+    window.addEventListener("pointerup", this.onWindowPointerEnd);
+    window.addEventListener("pointercancel", this.onWindowPointerEnd);
     this.onVisible = () => {
       if (typeof document !== "undefined" && document.hidden) {
         this.sleep();
@@ -244,6 +252,8 @@ export class StudioEngine {
 
   unmountRenderer() {
     if (this.canvas && this.onLost) canvasOff(this.canvas, this.onLost, this.onRestored, this.onPointerDown, this.onPointerMove, this.onPointerUp, this.onPointerCancel, this.onWheel);
+    window.removeEventListener("pointerup", this.onWindowPointerEnd);
+    window.removeEventListener("pointercancel", this.onWindowPointerEnd);
     if (this.onVisible) document.removeEventListener("visibilitychange", this.onVisible);
     this.onVisible = null;
     this.onLost = null;
@@ -327,9 +337,14 @@ export class StudioEngine {
     this.emit();
   }
 
-  setViewing(_viewing: boolean) {
+  setViewing(viewing: boolean) {
+    this.viewing = viewing;
     if (this.orbit) this.orbit.enabled = true;
+    this.releaseDrag();
+    this.bindZoomLimit();
+    this.clampCamera();
     this.syncGizmo();
+    this.resize();
     this.poke();
   }
 
@@ -363,6 +378,7 @@ export class StudioEngine {
     retainObject(record.object, this.counts);
     setDoubleSide(record.object, this.doubleSide);
     this.models.push(record);
+    this.pointRatio = -1;
     if (options?.select !== false) this.selectedId = record.id;
     this.applyVisibility();
     this.syncGizmo();
@@ -550,6 +566,7 @@ export class StudioEngine {
       releaseObject(trash, this.counts);
     }
     for (const cloud of swap.created) retainObject(cloud, this.counts);
+    this.pointRatio = -1;
     model.triangles = countTriangles(model.object);
     model.bytes = estimateBytes(model.object);
     const note = swap.textured
@@ -783,6 +800,8 @@ export class StudioEngine {
   private detach(model: ModelRecord) {
     model.object.parent?.remove(model.object);
     releaseObject(model.object, this.counts);
+    this.renderer?.renderLists.dispose();
+    this.pointRatio = -1;
   }
 
   private applyVisibility() {
@@ -897,8 +916,10 @@ export class StudioEngine {
     if (!this.renderer || this.disposed || this.contextLost) return;
     if (typeof document !== "undefined" && document.hidden) return;
     try {
+      this.bindZoomLimit();
       const zoomed = this.applyZoom();
       const moved = Boolean(this.orbit?.update());
+      this.clampCamera();
       const dragging = Boolean(this.transform?.dragging);
       if (zoomed || moved || dragging) this.noteInteraction();
       if (!this.viewDirty && !zoomed && !moved && !dragging) return;
@@ -914,14 +935,18 @@ export class StudioEngine {
     if (!this.renderer) return;
     this.recoverCamera();
     this.fitClip();
-    if (this.selection?.visible) this.selection.update();
+    if (this.selection?.visible && this.transform?.dragging) this.selection.update();
     const canvas = this.renderer.domElement;
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
     // setViewport is in CSS pixels; the renderer multiplies by pixel ratio.
     this.renderer.setViewport(0, 0, width, height);
     this.renderer.setScissorTest(false);
-    syncPointPixels(this.scene, this.renderer.getPixelRatio());
+    const ratio = this.renderer.getPixelRatio();
+    if (ratio !== this.pointRatio) {
+      this.pointRatio = ratio;
+      syncPointPixels(this.scene, ratio);
+    }
     this.renderer.render(this.scene, this.camera);
     if (this.axesVisible && !this.interacting) {
       const size = 84;
@@ -943,7 +968,8 @@ export class StudioEngine {
   }
 
   private pixelRatio() {
-    return this.interacting ? Math.min(1, this.dpr) : this.dpr;
+    const full = this.viewing && typeof window !== "undefined" && window.kiln?.phone ? Math.min(1, this.dpr) : this.dpr;
+    return this.interacting ? Math.min(1, full) : full;
   }
 
   private noteInteraction() {
@@ -974,14 +1000,6 @@ export class StudioEngine {
   private fitClip() {
     const orbit = this.orbit;
     if (!orbit) return;
-    this.refreshSceneSpan();
-    const limit = this.zoomOutLimit();
-    orbit.minDistance = 1e-6;
-    orbit.maxDistance = limit;
-    const fromScene = this.camera.position.distanceTo(this.clipCenter);
-    if (fromScene > limit && fromScene > 1e-6) {
-      this.camera.position.sub(this.clipCenter).multiplyScalar(limit / fromScene).add(this.clipCenter);
-    }
     const dist = Math.max(this.camera.position.distanceTo(orbit.target), 1e-6);
     const near = Math.max(dist * 0.02, 1e-8);
     const reach = this.camera.position.distanceTo(this.clipCenter) + this.clipRadius;
@@ -1029,10 +1047,6 @@ export class StudioEngine {
   };
 
   private onPointerDown = (event: PointerEvent) => {
-    if (event.isPrimary && this.zoomPointers.size > 0) {
-      this.zoomPointers.clear();
-      this.zoomPending = 0;
-    }
     this.downX = event.clientX;
     this.downY = event.clientY;
     this.zoomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1060,8 +1074,9 @@ export class StudioEngine {
   };
 
   private onPointerUp = (event: PointerEvent) => {
-    this.forgetPointer(event.pointerId);
-    if (!this.canvas || event.button !== 0) return;
+    const tracked = this.zoomPointers.has(event.pointerId);
+    this.endGesture(event.pointerId);
+    if (!tracked || !this.canvas || event.button !== 0) return;
     if (performance.now() - this.dragStamp < 280) return;
     const dx = event.clientX - this.downX;
     const dy = event.clientY - this.downY;
@@ -1132,13 +1147,15 @@ export class StudioEngine {
       step = Math.max(inside ? span * 0.09 : Math.max(radius * 0.28, span * 0.045), 1e-4) * pace;
       pivotDist = Math.max(span * 0.28, step * 1.4);
     } else {
-      this.refreshSceneSpan();
-      const fromScene = this.camera.position.distanceTo(this.clipCenter);
+      this.bindZoomLimit();
       const limit = this.zoomOutLimit();
-      const room = limit - fromScene;
+      const offset = this.offset.copy(this.camera.position).sub(orbit.target);
+      const radius = Math.max(offset.length(), 1e-4);
+      const room = limit - radius;
       if (!(room > 1e-4)) return;
-      step = Math.min(Math.max(radius, span * 0.12) * 0.32 * pace, room);
-      pivotDist = Math.max(radius + step * 0.45, span * 0.1);
+      offset.setLength(radius + Math.min(Math.max(radius, span * 0.12) * 0.32 * pace, room));
+      this.camera.position.copy(orbit.target).add(offset);
+      return;
     }
 
     this.camera.position.addScaledVector(dir, step * direction);
@@ -1162,9 +1179,38 @@ export class StudioEngine {
     return Math.max(this.sceneSpan, 0.25) * 2;
   }
 
+  /** Same cap in the sheet and in full screen. Orbit enforces it on the next update. */
+  private bindZoomLimit() {
+    const orbit = this.orbit;
+    if (!orbit) return;
+    this.refreshSceneSpan();
+    const limit = this.zoomOutLimit();
+    orbit.minDistance = 1e-4;
+    orbit.maxDistance = limit;
+    orbit.cursor.copy(this.clipCenter);
+    orbit.minTargetRadius = 0;
+    orbit.maxTargetRadius = limit;
+  }
+
+  private clampCamera() {
+    const orbit = this.orbit;
+    if (!orbit) return;
+    const limit = this.zoomOutLimit();
+    const offset = this.offset.copy(this.camera.position).sub(orbit.target);
+    const radius = offset.length();
+    if (radius > limit && radius > 1e-6) {
+      this.camera.position.copy(orbit.target).add(offset.multiplyScalar(limit / radius));
+    }
+    const fromScene = this.camera.position.distanceTo(this.clipCenter);
+    if (fromScene > limit && fromScene > 1e-6) {
+      this.camera.position.sub(this.clipCenter).multiplyScalar(limit / fromScene).add(this.clipCenter);
+    }
+    this.camera.lookAt(orbit.target);
+  }
+
   private refreshSceneSpan() {
     this.ensureBounds();
-    const union = new Box3();
+    const union = this.sceneBounds.makeEmpty();
     let any = false;
     for (const model of this.activeModels()) {
       if (!model.userVisible || !model.object.visible) continue;
@@ -1183,7 +1229,7 @@ export class StudioEngine {
     this.clipRadius = Math.max(this.spanSize.length() * 0.5, 0.25);
   }
 
-  private forgetPointer(pointerId: number) {
+  private endGesture(pointerId: number) {
     this.zoomPointers.delete(pointerId);
     this.pinchDistance = this.pointerSpan();
     if (this.zoomPointers.size === 0) {
@@ -1192,8 +1238,13 @@ export class StudioEngine {
     }
   }
 
+  private onWindowPointerEnd = (event: PointerEvent) => {
+    if (!this.zoomPointers.has(event.pointerId)) return;
+    this.endGesture(event.pointerId);
+  };
+
   private onPointerCancel = (event: PointerEvent) => {
-    this.forgetPointer(event.pointerId);
+    this.endGesture(event.pointerId);
   };
 
   /** A cancelled finger never sends pointerup, which leaves orbit disabled. */
@@ -1214,6 +1265,7 @@ export class StudioEngine {
       this.bounds.set(model.id, box);
     }
     for (const id of this.bounds.keys()) if (!keep.has(id)) this.bounds.delete(id);
+    if (this.selection?.visible) this.selection.update();
   }
 
   private nearestBoundsHit() {

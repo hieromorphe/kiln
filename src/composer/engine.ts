@@ -92,6 +92,11 @@ export class StudioEngine {
   private aim = new Vector3();
   private zoomPointers = new Map<number, { x: number; y: number }>();
   private pinchDistance = 0;
+  private gestureDirty = false;
+  private gestureReady = false;
+  private gestureSpan = 0;
+  private gestureMidX = 0;
+  private gestureMidY = 0;
   private zoomPending = 0;
   private transformMode: TransformMode = "translate";
   private scaling = false;
@@ -359,7 +364,7 @@ export class StudioEngine {
       this.camera.position.copy(this.clipCenter).add(offset);
       this.camera.lookAt(this.clipCenter);
     }
-    this.enforceFrame();
+    this.clampToScene();
     this.syncGizmo();
     this.resize();
     this.poke();
@@ -934,14 +939,16 @@ export class StudioEngine {
     if (typeof document !== "undefined" && document.hidden) return;
     try {
       this.bindZoomLimit();
+      const gestured = this.applyPendingGesture();
       const zoomed = this.applyZoom();
-      const moved = Boolean(this.orbit?.update());
-      this.enforceFrame();
+      const touching = this.zoomPointers.size > 0;
+      const moved = touching ? false : Boolean(this.orbit?.update());
+      this.clampToScene();
       const dragging = Boolean(this.transform?.dragging);
-      if (zoomed || moved || dragging) this.noteInteraction();
-      if (!this.viewDirty && !zoomed && !moved && !dragging) return;
+      if (zoomed || moved || dragging || gestured) this.noteInteraction();
+      if (!this.viewDirty && !zoomed && !moved && !dragging && !gestured) return;
       this.drawFrame();
-      if (!moved && !zoomed && !dragging) this.viewDirty = false;
+      if (!moved && !zoomed && !dragging && !gestured) this.viewDirty = false;
     } catch {
       this.recoverCamera();
       this.viewDirty = true;
@@ -1068,7 +1075,10 @@ export class StudioEngine {
     this.downY = event.clientY;
     this.zoomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.pinchDistance = this.pointerSpan();
-    if (this.zoomPointers.size >= 2) this.releaseDrag();
+    if (this.zoomPointers.size >= 2) {
+      this.releaseDrag();
+      this.gestureReady = false;
+    }
     this.wake();
   };
 
@@ -1078,11 +1088,10 @@ export class StudioEngine {
     event.stopImmediatePropagation();
     const previous = this.zoomPointers.get(event.pointerId);
     if (!previous) return;
-    const before = new Map(this.zoomPointers);
     this.zoomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (this.zoomPointers.size >= 2) this.panAndPinch(before);
+    if (this.zoomPointers.size >= 2) this.gestureDirty = true;
     else this.rotateAroundScene(previous, event.clientX, event.clientY);
-    this.enforceFrame();
+    this.viewDirty = true;
     this.wake();
   };
 
@@ -1143,15 +1152,8 @@ export class StudioEngine {
     const orbit = this.orbit;
     if (!orbit || !orbit.enabled || !(notches > 0)) return;
     this.refreshSceneSpan();
-    const limit = this.zoomOutLimit();
-    const minR = Math.max(this.sceneSpan * 0.05, 1e-3);
-    const offset = this.offset.copy(this.camera.position).sub(orbit.target);
-    const radius = Math.max(offset.length(), 1e-4);
-    const next = direction > 0 ? Math.max(minR, radius * (1 - 0.22 * notches)) : Math.min(limit, radius * (1 + 0.22 * notches));
-    if (Math.abs(next - radius) < 1e-5) return;
-    offset.setLength(next);
-    this.camera.position.copy(orbit.target).add(offset);
-    this.camera.lookAt(orbit.target);
+    const factor = direction > 0 ? Math.max(0.04, 1 - 0.22 * notches) : 1 + 0.22 * notches;
+    this.dollyAroundScene(factor);
   }
 
   private distanceAhead() {
@@ -1168,7 +1170,7 @@ export class StudioEngine {
   }
 
   private zoomOutLimit() {
-    return Math.max(this.sceneSpan, 0.25) * 2;
+    return Math.max(this.sceneSpan, 1e-3) * 2;
   }
 
   /** Same cap in the sheet and in full screen. Orbit enforces it on the next update. */
@@ -1183,19 +1185,82 @@ export class StudioEngine {
     orbit.cursor.copy(this.clipCenter);
   }
 
-  /** Keeps the camera from backing up past twice the scene's longest side. */
-  private enforceFrame() {
+  /** Camera stays within twice the scene's longest side of the scene itself. */
+  private clampToScene() {
     const orbit = this.orbit;
     if (!orbit) return;
     this.refreshSceneSpan();
     const limit = this.zoomOutLimit();
     orbit.maxDistance = limit;
-    const offset = this.offset.copy(this.camera.position).sub(orbit.target);
-    const radius = offset.length();
-    if (radius > limit && radius > 1e-6) {
-      this.camera.position.copy(orbit.target).add(offset.multiplyScalar(limit / radius));
-      this.camera.lookAt(orbit.target);
+    if (this.zoomPointers.size === 1) return;
+    const center = this.clipCenter;
+    const from = this.offset.copy(this.camera.position).sub(center);
+    const dist = from.length();
+    if (!(dist > limit) || dist < 1e-6) return;
+    const shift = this.panDelta.copy(center).addScaledVector(from, limit / dist).sub(this.camera.position);
+    this.camera.position.add(shift);
+    orbit.target.add(shift);
+    this.camera.lookAt(orbit.target);
+  }
+
+  private dollyAroundScene(factor: number) {
+    const orbit = this.orbit;
+    if (!orbit || !(factor > 0) || Math.abs(factor - 1) < 1e-4) return;
+    this.refreshSceneSpan();
+    const center = this.clipCenter;
+    const limit = this.zoomOutLimit();
+    const minR = Math.max(this.sceneSpan * 0.06, 1e-3);
+    const camOff = this.offset.copy(this.camera.position).sub(center);
+    const dist = Math.max(camOff.length(), 1e-4);
+    const next = Math.min(limit, Math.max(minR, dist * factor));
+    if (Math.abs(next - dist) < 1e-5) return;
+    const scale = next / dist;
+    this.camera.position.copy(center).addScaledVector(camOff, scale);
+    this.spinAxis.copy(orbit.target).sub(center);
+    orbit.target.copy(center).addScaledVector(this.spinAxis, scale);
+    this.camera.lookAt(orbit.target);
+  }
+
+  private applyPendingGesture(): boolean {
+    if (!this.gestureDirty || this.zoomPointers.size < 2) {
+      this.gestureDirty = false;
+      return false;
     }
+    this.gestureDirty = false;
+    const orbit = this.orbit;
+    const canvas = this.canvas;
+    const pts = [...this.zoomPointers.values()];
+    if (!orbit || !canvas || pts.length < 2) return false;
+    const midX = (pts[0].x + pts[1].x) * 0.5;
+    const midY = (pts[0].y + pts[1].y) * 0.5;
+    const span = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (!this.gestureReady || this.gestureSpan < 1) {
+      this.gestureReady = true;
+      this.gestureMidX = midX;
+      this.gestureMidY = midY;
+      this.gestureSpan = span;
+      return false;
+    }
+    const dx = midX - this.gestureMidX;
+    const dy = midY - this.gestureMidY;
+    const oldSpan = this.gestureSpan;
+    this.gestureMidX = midX;
+    this.gestureMidY = midY;
+    this.gestureSpan = span;
+    this.refreshSceneSpan();
+    const dist = Math.max(this.camera.position.distanceTo(this.clipCenter), this.sceneSpan * 0.2);
+    const worldPerPixel = (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360)) / Math.max(canvas.clientHeight, 1);
+    if (dx * dx + dy * dy > 0.25) {
+      this.camera.updateMatrixWorld();
+      this.camRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+      this.camUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
+      this.panDelta.copy(this.camRight).multiplyScalar(-dx * worldPerPixel).addScaledVector(this.camUp, dy * worldPerPixel);
+      this.camera.position.add(this.panDelta);
+      orbit.target.add(this.panDelta);
+    }
+    if (oldSpan > 8 && span > 8 && Math.abs(span - oldSpan) >= 0.35) this.dollyAroundScene(oldSpan / span);
+    this.camera.lookAt(orbit.target);
+    return true;
   }
 
   private rotateAroundScene(previous: { x: number; y: number }, x: number, y: number) {
@@ -1225,48 +1290,6 @@ export class StudioEngine {
     this.camera.lookAt(target);
   }
 
-  private panAndPinch(before: Map<number, { x: number; y: number }>) {
-    const orbit = this.orbit;
-    const canvas = this.canvas;
-    if (!orbit || !canvas) return;
-    const oldPts = [...before.values()];
-    const newPts = [...this.zoomPointers.values()];
-    if (oldPts.length < 2 || newPts.length < 2) return;
-    const oldMidX = (oldPts[0].x + oldPts[1].x) * 0.5;
-    const oldMidY = (oldPts[0].y + oldPts[1].y) * 0.5;
-    const newMidX = (newPts[0].x + newPts[1].x) * 0.5;
-    const newMidY = (newPts[0].y + newPts[1].y) * 0.5;
-    const oldSpan = Math.hypot(oldPts[0].x - oldPts[1].x, oldPts[0].y - oldPts[1].y);
-    const newSpan = Math.hypot(newPts[0].x - newPts[1].x, newPts[0].y - newPts[1].y);
-    const dist = Math.max(this.camera.position.distanceTo(orbit.target), 1e-3);
-    const height = Math.max(canvas.clientHeight, 1);
-    const worldPerPixel = (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360)) / height;
-    this.camera.updateMatrixWorld();
-    this.camRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
-    this.camUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
-    this.panDelta
-      .copy(this.camRight)
-      .multiplyScalar(-(newMidX - oldMidX) * worldPerPixel)
-      .addScaledVector(this.camUp, (newMidY - oldMidY) * worldPerPixel);
-    this.camera.position.add(this.panDelta);
-    orbit.target.add(this.panDelta);
-    if (oldSpan > 8 && newSpan > 8 && Math.abs(newSpan - oldSpan) / oldSpan > 0.02) this.scaleRadius(oldSpan / newSpan);
-    this.camera.lookAt(orbit.target);
-  }
-
-  private scaleRadius(factor: number) {
-    const orbit = this.orbit;
-    if (!orbit || !(factor > 0)) return;
-    const limit = this.zoomOutLimit();
-    const minR = Math.max(this.sceneSpan * 0.05, 1e-3);
-    const offset = this.offset.copy(this.camera.position).sub(orbit.target);
-    const radius = Math.max(offset.length(), 1e-4);
-    const next = Math.min(limit, Math.max(minR, radius * factor));
-    if (Math.abs(next - radius) < 1e-5) return;
-    offset.setLength(next);
-    this.camera.position.copy(orbit.target).add(offset);
-  }
-
   private pinchFromPointers() {
     const span = this.pointerSpan();
     if (this.pinchDistance < 1 || span < 1) {
@@ -1276,7 +1299,7 @@ export class StudioEngine {
     const ratio = span / this.pinchDistance;
     this.pinchDistance = span;
     if (!(ratio > 0) || Math.abs(ratio - 1) < 1e-4) return;
-    this.scaleRadius(1 / ratio);
+    this.dollyAroundScene(1 / ratio);
     this.wake();
   }
 
@@ -1308,6 +1331,7 @@ export class StudioEngine {
       this.zoomPending = 0;
       this.releaseDrag();
     }
+    if (this.zoomPointers.size < 2) this.gestureReady = false;
   }
 
   private onWindowPointerEnd = (event: PointerEvent) => {

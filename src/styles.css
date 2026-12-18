@@ -492,6 +492,7 @@
   .workspace {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     overflow: hidden;
   }
 
@@ -501,6 +502,9 @@
     flex-direction: column;
     height: auto;
     min-height: 0;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
   }
 
   .viewport-stage {
@@ -516,10 +520,16 @@
     left: auto;
     right: auto;
     bottom: auto;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     flex-wrap: nowrap;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 0.2rem;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
     scrollbar-width: none;
     padding: 0.3rem 0.35rem;
     background: var(--color-surface);
@@ -677,16 +687,20 @@
 .app-shell.is-viewing .workspace {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
 }
 
 .app-shell.is-viewing .viewport-wrap {
   flex: 1;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .app-shell.is-viewing .viewport-stage {
@@ -694,6 +708,7 @@
   inset: auto;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
 }
 
 .app-shell.is-viewing .toolbar {
@@ -703,10 +718,16 @@
   right: auto;
   bottom: auto;
   flex: none;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   flex-wrap: nowrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.35rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   scrollbar-width: none;
   padding: 0.35rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
   background: var(--color-surface);
@@ -723,6 +744,10 @@
 }
 
 .app-shell.is-viewing .toolbar .seg {
+  flex: 0 0 auto;
+}
+
+.app-shell.is-viewing .toolbar .toolbar-view {
   flex: 0 0 auto;
 }
 

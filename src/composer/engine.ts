@@ -72,6 +72,9 @@ export class StudioEngine {
   private selectedId: string | null = null;
   private clipCenter = new Vector3(0, 0.4, 0);
   private clipRadius = 12;
+  /** Longest edge of the visible scene. Zoom-out stops at twice this. */
+  private sceneSpan = 1;
+  private spanSize = new Vector3();
   private bounds = new Map<string, Box3>();
   private boundsDirty = true;
   private viewDirty = true;
@@ -222,6 +225,7 @@ export class StudioEngine {
     canvas.addEventListener("pointerdown", this.onPointerDown);
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
+    canvas.addEventListener("pointercancel", this.onPointerCancel);
     canvas.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
     this.onVisible = () => {
       if (typeof document !== "undefined" && document.hidden) {
@@ -239,7 +243,7 @@ export class StudioEngine {
   }
 
   unmountRenderer() {
-    if (this.canvas && this.onLost) canvasOff(this.canvas, this.onLost, this.onRestored, this.onPointerDown, this.onPointerMove, this.onPointerUp, this.onWheel);
+    if (this.canvas && this.onLost) canvasOff(this.canvas, this.onLost, this.onRestored, this.onPointerDown, this.onPointerMove, this.onPointerUp, this.onPointerCancel, this.onWheel);
     if (this.onVisible) document.removeEventListener("visibilitychange", this.onVisible);
     this.onVisible = null;
     this.onLost = null;
@@ -970,8 +974,14 @@ export class StudioEngine {
   private fitClip() {
     const orbit = this.orbit;
     if (!orbit) return;
+    this.refreshSceneSpan();
+    const limit = this.zoomOutLimit();
     orbit.minDistance = 1e-6;
-    orbit.maxDistance = 1e9;
+    orbit.maxDistance = limit;
+    const fromScene = this.camera.position.distanceTo(this.clipCenter);
+    if (fromScene > limit && fromScene > 1e-6) {
+      this.camera.position.sub(this.clipCenter).multiplyScalar(limit / fromScene).add(this.clipCenter);
+    }
     const dist = Math.max(this.camera.position.distanceTo(orbit.target), 1e-6);
     const near = Math.max(dist * 0.02, 1e-8);
     const reach = this.camera.position.distanceTo(this.clipCenter) + this.clipRadius;
@@ -1019,10 +1029,15 @@ export class StudioEngine {
   };
 
   private onPointerDown = (event: PointerEvent) => {
+    if (event.isPrimary && this.zoomPointers.size > 0) {
+      this.zoomPointers.clear();
+      this.zoomPending = 0;
+    }
     this.downX = event.clientX;
     this.downY = event.clientY;
     this.zoomPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.pinchDistance = this.pointerSpan();
+    if (this.zoomPointers.size >= 2) this.releaseDrag();
     this.wake();
   };
 
@@ -1045,8 +1060,7 @@ export class StudioEngine {
   };
 
   private onPointerUp = (event: PointerEvent) => {
-    this.zoomPointers.delete(event.pointerId);
-    this.pinchDistance = this.pointerSpan();
+    this.forgetPointer(event.pointerId);
     if (!this.canvas || event.button !== 0) return;
     if (performance.now() - this.dragStamp < 280) return;
     const dx = event.clientX - this.downX;
@@ -1118,10 +1132,12 @@ export class StudioEngine {
       step = Math.max(inside ? span * 0.09 : Math.max(radius * 0.28, span * 0.045), 1e-4) * pace;
       pivotDist = Math.max(span * 0.28, step * 1.4);
     } else {
+      this.refreshSceneSpan();
       const fromScene = this.camera.position.distanceTo(this.clipCenter);
-      const limit = Math.max(span * 16, 8);
-      if (fromScene > limit) return;
-      step = Math.min(Math.max(radius, span * 0.12) * 0.32 * pace, Math.max(limit - fromScene, span * 0.04));
+      const limit = this.zoomOutLimit();
+      const room = limit - fromScene;
+      if (!(room > 1e-4)) return;
+      step = Math.min(Math.max(radius, span * 0.12) * 0.32 * pace, room);
       pivotDist = Math.max(radius + step * 0.45, span * 0.1);
     }
 
@@ -1140,6 +1156,51 @@ export class StudioEngine {
     const dx = points[0].x - points[1].x;
     const dy = points[0].y - points[1].y;
     return Math.hypot(dx, dy);
+  }
+
+  private zoomOutLimit() {
+    return Math.max(this.sceneSpan, 0.25) * 2;
+  }
+
+  private refreshSceneSpan() {
+    this.ensureBounds();
+    const union = new Box3();
+    let any = false;
+    for (const model of this.activeModels()) {
+      if (!model.userVisible || !model.object.visible) continue;
+      const box = this.bounds.get(model.id);
+      if (!box || box.isEmpty() || !finiteBox(box)) continue;
+      union.union(box);
+      any = true;
+    }
+    if (!any || union.isEmpty()) {
+      this.sceneSpan = 1;
+      return;
+    }
+    union.getSize(this.spanSize);
+    union.getCenter(this.clipCenter);
+    this.sceneSpan = Math.max(this.spanSize.x, this.spanSize.y, this.spanSize.z, 1e-3);
+    this.clipRadius = Math.max(this.spanSize.length() * 0.5, 0.25);
+  }
+
+  private forgetPointer(pointerId: number) {
+    this.zoomPointers.delete(pointerId);
+    this.pinchDistance = this.pointerSpan();
+    if (this.zoomPointers.size === 0) {
+      this.zoomPending = 0;
+      this.releaseDrag();
+    }
+  }
+
+  private onPointerCancel = (event: PointerEvent) => {
+    this.forgetPointer(event.pointerId);
+  };
+
+  /** A cancelled finger never sends pointerup, which leaves orbit disabled. */
+  private releaseDrag() {
+    const transform = this.transform;
+    if (transform?.dragging) transform.pointerUp(null);
+    if (this.orbit && !transform?.dragging) this.orbit.enabled = true;
   }
 
   private ensureBounds() {
@@ -1269,6 +1330,7 @@ function canvasOff(
   onPointerDown: (event: PointerEvent) => void,
   onPointerMove: (event: PointerEvent) => void,
   onPointerUp: (event: PointerEvent) => void,
+  onPointerCancel: (event: PointerEvent) => void,
   onWheel: (event: WheelEvent) => void,
 ) {
   canvas.removeEventListener("webglcontextlost", onLost);
@@ -1276,6 +1338,7 @@ function canvasOff(
   canvas.removeEventListener("pointerdown", onPointerDown);
   canvas.removeEventListener("pointermove", onPointerMove);
   canvas.removeEventListener("pointerup", onPointerUp);
+  canvas.removeEventListener("pointercancel", onPointerCancel);
   canvas.removeEventListener("wheel", onWheel, { capture: true });
 }
 

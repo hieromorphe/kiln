@@ -108,6 +108,16 @@ public final class MainActivity extends Activity {
             }
 
             @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                android.view.ViewParent parent = view.getParent();
+                if (parent instanceof android.view.ViewGroup group) group.removeView(view);
+                view.destroy();
+                if (webView == view) webView = null;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(MainActivity.this::openComposer);
+                return true;
+            }
+
+            @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 try {
                     return assets.shouldInterceptRequest(request.getUrl());

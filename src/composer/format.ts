@@ -74,7 +74,7 @@ export const OFFSET_WARN = 5_000;
 export const MAX_OBJ_BYTES = 420 * 1024 * 1024;
 export const WARN_OBJ_BYTES = 100 * 1024 * 1024;
 
-/** Browser tabs stay on the smaller caps. The Windows app raises them. */
+/** Browser tabs stay on the smaller caps. The Windows app and the phone app raise them. */
 let diskDecimate = false;
 
 /** The on-disk Windows decimator is a separate process, so it can hold a full archive. */

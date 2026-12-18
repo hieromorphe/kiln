@@ -8,8 +8,9 @@ export type DesktopPick = {
 
 export type KilnBridge = {
   desktop: true;
-  /** Packaged phone app. Higher caps than a browser tab, sized for an S23 Ultra, not a desktop PC. */
+  /** Packaged phone app. A 12 GB phone uses the desktop file caps. */
   phone?: true;
+  ramGb?: number;
   openFolder?: () => Promise<DesktopPick[] | null>;
   openFiles?: () => Promise<DesktopPick[] | null>;
   pathForFile?: (file: File) => string;

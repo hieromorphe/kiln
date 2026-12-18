@@ -58,6 +58,20 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            openComposer();
+        } catch (Throwable err) {
+            android.widget.TextView view = new android.widget.TextView(this);
+            view.setText("Kiln could not open.\n\n" + err);
+            view.setTextColor(0xFFEBE7E0);
+            view.setBackgroundColor(0xFF0C0E12);
+            view.setPadding(48, 96, 48, 48);
+            view.setTextIsSelectable(true);
+            setContentView(view);
+        }
+    }
+
+    private void openComposer() {
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF0C0E12);
         setContentView(webView);
@@ -70,7 +84,6 @@ public final class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setSupportZoom(false);
@@ -96,7 +109,11 @@ public final class MainActivity extends Activity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assets.shouldInterceptRequest(request.getUrl());
+                try {
+                    return assets.shouldInterceptRequest(request.getUrl());
+                } catch (Throwable err) {
+                    return null;
+                }
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -114,7 +131,10 @@ public final class MainActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript(), Collections.singleton(ORIGIN));
+            try {
+                WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript(), Collections.singleton(ORIGIN));
+            } catch (Throwable ignored) {
+            }
         }
         webView.loadUrl(ORIGIN + "/assets/www/index.html");
     }
@@ -252,11 +272,24 @@ public final class MainActivity extends Activity {
         saveStream = null;
     }
 
+    private int ramGb() {
+        try {
+            android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (manager == null) return 8;
+            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(info);
+            int gb = (int) (info.totalMem / (1024L * 1024L * 1024L));
+            return gb > 0 ? gb : 8;
+        } catch (Throwable err) {
+            return 8;
+        }
+    }
+
     private String bridgeScript() {
         return "(function(){if(window.kiln&&window.kiln.phone)return;"
                 + "function pick(kind){return new Promise(function(resolve){window.__kilnResolve=function(value){window.__kilnResolve=null;resolve(value);};Kiln.pick(kind);});}"
                 + "function b64(bytes){var chunk=0x8000;var parts=[];for(var i=0;i<bytes.length;i+=chunk){parts.push(String.fromCharCode.apply(null,bytes.subarray(i,i+chunk)));}return btoa(parts.join(''));}"
-                + "window.kiln={desktop:true,phone:true,openFolder:function(){return pick('folder');},openFiles:function(){return pick('files');},"
+                + "window.kiln={desktop:true,phone:true,ramGb:" + ramGb() + ",openFolder:function(){return pick('folder');},openFiles:function(){return pick('files');},"
                 + "saveBytes:function(filename,bytes){return new Promise(function(resolve,reject){try{Kiln.beginSave(filename);var size=192*1024;var at=0;"
                 + "function step(){if(at>=bytes.length){resolve(Kiln.endSave()||filename);return;}var slice=bytes.subarray(at,Math.min(bytes.length,at+size));Kiln.appendSave(b64(slice));at+=size;setTimeout(step,0);}"
                 + "step();}catch(err){reject(err);}});}};"
@@ -370,9 +403,8 @@ public final class MainActivity extends Activity {
             else if (lower.endsWith(".woff2")) mime = "font/woff2";
             else if (lower.endsWith(".woff")) mime = "font/woff";
             if (mime == null) return response;
-            java.util.Map<String, String> headers = response.getResponseHeaders();
-            if (headers == null) headers = Collections.emptyMap();
-            return new WebResourceResponse(mime, response.getEncoding(), response.getStatusCode(), response.getReasonPhrase() == null ? "OK" : response.getReasonPhrase(), headers, response.getData());
+            response.setMimeType(mime);
+            return response;
         }
     }
 }

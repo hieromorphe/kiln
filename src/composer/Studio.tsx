@@ -194,8 +194,10 @@ export function Studio() {
   const selected = snap?.models.find((model) => model.id === snap.selectedId) ?? null;
   const desktop = isDesktopApp();
   const phone = typeof window !== "undefined" && window.kiln?.phone === true;
+  const widePhone = phone && (window.kiln?.ramGb ?? 0) >= 10;
+  const wide = desktop || widePhone;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.48";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.49";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -607,7 +609,7 @@ export function Studio() {
         scale: upscaleScale,
         quality: upscaleQuality,
         force,
-        maxEdge: desktop ? DESKTOP_MAX_EDGE : MAX_EDGE,
+        maxEdge: wide ? DESKTOP_MAX_EDGE : MAX_EDGE,
         signal: abort.signal,
         onProgress: (progress) => {
           if (!alive.current) return;
@@ -634,7 +636,7 @@ export function Studio() {
       let text = result.message;
       const long = Math.max(result.width, result.height);
       if (prefs.maxTexture && long > prefs.maxTexture) {
-        const cap: TextureChoice = long <= 1024 ? 1024 : long <= 2048 ? 2048 : long <= 4096 || !desktop ? 4096 : 8192;
+        const cap: TextureChoice = long <= 1024 ? 1024 : long <= 2048 ? 2048 : long <= 4096 || !wide ? 4096 : 8192;
         if (cap !== prefs.maxTexture) {
           updatePrefs({ maxTexture: cap });
           text = `${text} Export cap raised to ${cap} so the new texture is kept.`;
@@ -1014,7 +1016,7 @@ export function Studio() {
                   value={prefs.decimate}
                   onChange={(event) => updatePrefs({ decimate: event.target.value as Prefs["decimate"] })}
                 >
-                  <option value="auto">{phone ? "Auto · over 1 GB" : desktop ? "Auto · over 2 GB" : "Auto · over 400 MB"}</option>
+                  <option value="auto">{wide ? "Auto · over 2 GB" : phone ? "Auto · over 1 GB" : "Auto · over 400 MB"}</option>
                   <option value="2000000">2 million triangles</option>
                   <option value="1000000">1 million triangles</option>
                   <option value="500000">500 thousand triangles</option>
@@ -1022,10 +1024,10 @@ export function Studio() {
                 </select>
               </label>
               <p className="note">
-                {phone
-                  ? "Files past about 1 GB are thinned to 1 million triangles while they load. Under that, this phone keeps the full scan. The website thins past about 400 MB. The Windows app waits until about 2 GB, and it can keep 8192 textures. This phone stays at 4096."
-                  : desktop
-                    ? "Files past about 2 GB are thinned to 1 million triangles while they load. Under that, Desktop keeps the full scan. Pick a size to thin any scan. Textures stay."
+                {wide
+                  ? "Files past about 2 GB are thinned to 1 million triangles while they load. Under that, the full scan is kept. Pick a size to thin any scan. Textures can stay at 8192."
+                  : phone
+                    ? "Files past about 1 GB are thinned to 1 million triangles while they load. Under that, this phone keeps the full scan. Textures stay at 4096."
                     : "OBJ, GLB, and glTF files past about 400 MB are thinned to 1 million triangles while they load, instead of crashing the tab. Pick a size to thin any scan. Textures stay."}
               </p>
               <input
@@ -1334,7 +1336,7 @@ export function Studio() {
                 Max texture size
                 <select
                   className="select"
-                  value={!desktop && prefs.maxTexture === 8192 ? 4096 : (prefs.maxTexture ?? "original")}
+                  value={!wide && prefs.maxTexture === 8192 ? 4096 : (prefs.maxTexture ?? "original")}
                   onChange={(event) => {
                     const value = event.target.value;
                     const maxTexture: TextureChoice =
@@ -1345,7 +1347,7 @@ export function Studio() {
                   <option value="1024">1024</option>
                   <option value="2048">2048</option>
                   <option value="4096">4096</option>
-                  {desktop ? <option value="8192">8192</option> : null}
+                  {wide ? <option value="8192">8192</option> : null}
                   <option value="original">Original</option>
                 </select>
               </label>

@@ -92,6 +92,9 @@ export function hostLimits() {
   }
   const kiln = typeof window !== "undefined" ? window.kiln : undefined;
   if (kiln?.phone) {
+    if ((kiln.ramGb ?? 0) >= 10) {
+      return { maxObj: 2 * 1024 * 1024 * 1024, warnObj: 800 * 1024 * 1024, maxVerts: 48_000_000 };
+    }
     return { maxObj: PHONE_OBJ_BYTES, warnObj: PHONE_WARN_BYTES, maxVerts: PHONE_VERTS };
   }
   if (!kiln?.desktop) {

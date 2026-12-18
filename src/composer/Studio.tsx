@@ -195,7 +195,7 @@ export function Studio() {
   const desktop = isDesktopApp();
   const phone = typeof window !== "undefined" && window.kiln?.phone === true;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.46";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.47";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -607,7 +607,7 @@ export function Studio() {
         scale: upscaleScale,
         quality: upscaleQuality,
         force,
-        maxEdge: roomy ? DESKTOP_MAX_EDGE : MAX_EDGE,
+        maxEdge: desktop ? DESKTOP_MAX_EDGE : MAX_EDGE,
         signal: abort.signal,
         onProgress: (progress) => {
           if (!alive.current) return;
@@ -634,7 +634,7 @@ export function Studio() {
       let text = result.message;
       const long = Math.max(result.width, result.height);
       if (prefs.maxTexture && long > prefs.maxTexture) {
-        const cap: TextureChoice = long <= 1024 ? 1024 : long <= 2048 ? 2048 : long <= 4096 || !roomy ? 4096 : 8192;
+        const cap: TextureChoice = long <= 1024 ? 1024 : long <= 2048 ? 2048 : long <= 4096 || !desktop ? 4096 : 8192;
         if (cap !== prefs.maxTexture) {
           updatePrefs({ maxTexture: cap });
           text = `${text} Export cap raised to ${cap} so the new texture is kept.`;
@@ -1014,7 +1014,7 @@ export function Studio() {
                   value={prefs.decimate}
                   onChange={(event) => updatePrefs({ decimate: event.target.value as Prefs["decimate"] })}
                 >
-                  <option value="auto">{roomy ? "Auto · over 2 GB" : "Auto · over 400 MB"}</option>
+                  <option value="auto">{phone ? "Auto · over 1 GB" : desktop ? "Auto · over 2 GB" : "Auto · over 400 MB"}</option>
                   <option value="2000000">2 million triangles</option>
                   <option value="1000000">1 million triangles</option>
                   <option value="500000">500 thousand triangles</option>
@@ -1022,9 +1022,11 @@ export function Studio() {
                 </select>
               </label>
               <p className="note">
-                {roomy
-                  ? "Files past about 2 GB are thinned to 1 million triangles while they load. Under that, the full scan is kept, same as the desktop app. Pick a size to thin any scan. Textures stay."
-                  : "OBJ, GLB, and glTF files past about 400 MB are thinned to 1 million triangles while they load, instead of crashing the tab. Pick a size to thin any scan. Textures stay."}
+                {phone
+                  ? "Files past about 1 GB are thinned to 1 million triangles while they load. Under that, this phone keeps the full scan. The website thins past about 400 MB. The Windows app waits until about 2 GB, and it can keep 8192 textures. This phone stays at 4096."
+                  : desktop
+                    ? "Files past about 2 GB are thinned to 1 million triangles while they load. Under that, Desktop keeps the full scan. Pick a size to thin any scan. Textures stay."
+                    : "OBJ, GLB, and glTF files past about 400 MB are thinned to 1 million triangles while they load, instead of crashing the tab. Pick a size to thin any scan. Textures stay."}
               </p>
               <input
                 ref={folderRef}
@@ -1332,7 +1334,7 @@ export function Studio() {
                 Max texture size
                 <select
                   className="select"
-                  value={!roomy && prefs.maxTexture === 8192 ? 4096 : (prefs.maxTexture ?? "original")}
+                  value={!desktop && prefs.maxTexture === 8192 ? 4096 : (prefs.maxTexture ?? "original")}
                   onChange={(event) => {
                     const value = event.target.value;
                     const maxTexture: TextureChoice =
@@ -1343,7 +1345,7 @@ export function Studio() {
                   <option value="1024">1024</option>
                   <option value="2048">2048</option>
                   <option value="4096">4096</option>
-                  {roomy ? <option value="8192">8192</option> : null}
+                  {desktop ? <option value="8192">8192</option> : null}
                   <option value="original">Original</option>
                 </select>
               </label>
@@ -1380,7 +1382,7 @@ export function Studio() {
                     type="button"
                     className="btn btn-block"
                     disabled={Boolean(busy) || !engine || visibleCount === 0}
-                    title={roomy ? "Runs the AI model in this app. Large textures may take 10–60 seconds." : "Runs AI upscaling entirely in your browser. Large textures may take 10–60 seconds."}
+                    title={phone || desktop ? "Runs the AI model in this app. Large textures may take 10–60 seconds." : "Runs AI upscaling entirely in your browser. Large textures may take 10–60 seconds."}
                     onClick={() => void runEnhance(false)}
                   >
                     <Sparkles size={16} />

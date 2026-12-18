@@ -8,7 +8,7 @@ export type DesktopPick = {
 
 export type KilnBridge = {
   desktop: true;
-  /** Packaged phone app. Same raised file caps as desktop. It still cannot run the Windows on-disk decimator. */
+  /** Packaged phone app. Higher caps than a browser tab, sized for an S23 Ultra, not a desktop PC. */
   phone?: true;
   openFolder?: () => Promise<DesktopPick[] | null>;
   openFiles?: () => Promise<DesktopPick[] | null>;

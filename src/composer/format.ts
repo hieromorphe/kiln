@@ -73,8 +73,12 @@ export const BAKE_LIMIT = 750_000;
 export const OFFSET_WARN = 5_000;
 export const MAX_OBJ_BYTES = 420 * 1024 * 1024;
 export const WARN_OBJ_BYTES = 100 * 1024 * 1024;
+/** S23 Ultra, 8 or 12 GB, app process rather than a browser tab. */
+export const PHONE_OBJ_BYTES = 1024 * 1024 * 1024;
+export const PHONE_WARN_BYTES = 400 * 1024 * 1024;
+export const PHONE_VERTS = 24_000_000;
 
-/** Browser tabs stay on the smaller caps. The Windows app and the phone app raise them. */
+/** Browser tabs stay on the smaller caps. The phone raises them. The Windows app raises them further. */
 let diskDecimate = false;
 
 /** The on-disk Windows decimator is a separate process, so it can hold a full archive. */
@@ -86,8 +90,11 @@ export function hostLimits() {
   if (diskDecimate) {
     return { maxObj: 8 * 1024 * 1024 * 1024, warnObj: 8 * 1024 * 1024 * 1024, maxVerts: 80_000_000 };
   }
-  const desktop = typeof window !== "undefined" && window.kiln?.desktop === true;
-  if (!desktop) {
+  const kiln = typeof window !== "undefined" ? window.kiln : undefined;
+  if (kiln?.phone) {
+    return { maxObj: PHONE_OBJ_BYTES, warnObj: PHONE_WARN_BYTES, maxVerts: PHONE_VERTS };
+  }
+  if (!kiln?.desktop) {
     return { maxObj: MAX_OBJ_BYTES, warnObj: WARN_OBJ_BYTES, maxVerts: 18_000_000 };
   }
   return {

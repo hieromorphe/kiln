@@ -27,6 +27,9 @@ public final class KilnSurfaceView extends GLSurfaceView {
         super(context, attrs);
         setEGLContextClientVersion(3);
         setPreserveEGLContextOnPause(true);
+        setClickable(true);
+        setFocusable(true);
+        setFocusableInTouchMode(true);
         setRenderer(new Renderer() {
             @Override
             public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -50,24 +53,31 @@ public final class KilnSurfaceView extends GLSurfaceView {
         requestRender();
     }
 
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
+    public boolean handleTouch(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+            setRenderMode(RENDERMODE_CONTINUOUSLY);
+        }
         final int count = event.getPointerCount();
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN || event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
             lastX = midX(event);
             lastY = midY(event);
             lastSpan = count >= 2 ? span(event) : 0;
             dragging = count == 1 && KilnNative.beginDrag(event.getX(), event.getY(), getWidth(), getHeight());
+            requestRender();
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
             if (count >= 2) {
                 dragging = false;
                 float next = span(event);
-                if (lastSpan > 1f) KilnNative.zoom(next / lastSpan);
                 float x = midX(event);
                 float y = midY(event);
-                KilnNative.pan((x - lastX) / getWidth(), (lastY - y) / getHeight());
+                if (lastSpan > 1f) {
+                    float factor = next / lastSpan;
+                    if (factor > 1.02f || factor < 0.98f) KilnNative.zoom(factor);
+                }
+                KilnNative.orbit(x - lastX, y - lastY);
                 lastSpan = next;
                 lastX = x;
                 lastY = y;
@@ -84,10 +94,17 @@ public final class KilnSurfaceView extends GLSurfaceView {
             return true;
         }
         dragging = false;
+        setRenderMode(RENDERMODE_WHEN_DIRTY);
         if (listener != null && (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
             post(() -> listener.onPose());
         }
+        requestRender();
         return true;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        return handleTouch(event);
     }
 
     private static float midX(MotionEvent event) {

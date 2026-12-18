@@ -2,7 +2,7 @@
   "name": "kiln",
   "productName": "Kiln",
   "private": true,
-  "version": "1.0.43",
+  "version": "1.0.44",
   "description": "Kiln desktop. The same scene composer, outside the browser tab.",
   "author": "Kiln",
   "main": "electron/main.cjs",

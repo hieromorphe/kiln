@@ -12,6 +12,7 @@
 #include <cmath>
 #include <mutex>
 #include <sstream>
+#include <vector>
 
 namespace {
 
@@ -78,6 +79,7 @@ GLuint program = 0;
 GLint uMvp = -1;
 GLint uHasTex = -1;
 GLint uPoints = -1;
+GLint uPointSize = -1;
 float yaw = 0.7f;
 float pitch = 0.4f;
 float distance = 3.f;
@@ -93,6 +95,7 @@ layout(location=2) in vec2 aUv;
 layout(location=3) in vec4 aCol;
 uniform mat4 uMvp;
 uniform int uPoints;
+uniform float uPointSize;
 out vec3 vN;
 out vec2 vUv;
 out vec4 vCol;
@@ -101,7 +104,7 @@ void main() {
   vUv = aUv;
   vCol = aCol;
   gl_Position = uMvp * vec4(aPos, 1.0);
-  gl_PointSize = uPoints == 1 ? 2.5 : 1.0;
+  gl_PointSize = uPoints == 1 ? uPointSize : 1.0;
 }
 )";
 
@@ -120,6 +123,9 @@ void main() {
   if (uPoints == 1) {
     vec2 q = gl_PointCoord - vec2(0.5);
     if (dot(q, q) > 0.25) discard;
+  }
+  // A photo or a point color is already the lit surface. Extra shading washes it out.
+  if (uPoints == 1 || uHasTex == 1) {
     frag = vec4(albedo.rgb, 1.0);
     return;
   }
@@ -384,11 +390,48 @@ void fit() {
   float minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0;
   for (const Piece& piece : pieces) {
     if (!piece.mesh.ok || !piece.visible || piece.bucket != viewMode) continue;
+    float lx0 = piece.mesh.minX, lx1 = piece.mesh.maxX;
+    float ly0 = piece.mesh.minY, ly1 = piece.mesh.maxY;
+    float lz0 = piece.mesh.minZ, lz1 = piece.mesh.maxZ;
+    const size_t count = piece.mesh.position.size() / 3;
+    if (count >= 32) {
+      std::vector<float> xs;
+      std::vector<float> ys;
+      std::vector<float> zs;
+      const size_t step = std::max<size_t>(1, count / 2048);
+      for (size_t i = 0; i < count && xs.size() < 2048; i += step) {
+        xs.push_back(piece.mesh.position[i * 3]);
+        ys.push_back(piece.mesh.position[i * 3 + 1]);
+        zs.push_back(piece.mesh.position[i * 3 + 2]);
+      }
+      auto tight = [](std::vector<float>& values, float& lo, float& hi) {
+        std::sort(values.begin(), values.end());
+        const size_t n = values.size();
+        const size_t edge = std::min(n - 1, std::max<size_t>(1, n / 20));
+        const float pad = std::max(1e-4f, (values[n - 1 - edge] - values[edge]) * 0.25f);
+        lo = values[edge] - pad;
+        hi = values[n - 1 - edge] + pad;
+      };
+      float tx0, tx1, ty0, ty1, tz0, tz1;
+      tight(xs, tx0, tx1);
+      tight(ys, ty0, ty1);
+      tight(zs, tz0, tz1);
+      const float full = std::max(lx1 - lx0, std::max(ly1 - ly0, lz1 - lz0));
+      const float core = std::max(tx1 - tx0, std::max(ty1 - ty0, tz1 - tz0));
+      if (core > 1e-5f && full > core * 3.f) {
+        lx0 = tx0;
+        lx1 = tx1;
+        ly0 = ty0;
+        ly1 = ty1;
+        lz0 = tz0;
+        lz1 = tz1;
+      }
+    }
     float mat[16];
     pieceMatrix(piece, mat);
-    const float xs[2] = {piece.mesh.minX, piece.mesh.maxX};
-    const float ys[2] = {piece.mesh.minY, piece.mesh.maxY};
-    const float zs[2] = {piece.mesh.minZ, piece.mesh.maxZ};
+    const float xs[2] = {lx0, lx1};
+    const float ys[2] = {ly0, ly1};
+    const float zs[2] = {lz0, lz1};
     for (float x : xs) {
       for (float y : ys) {
         for (float z : zs) {
@@ -649,6 +692,7 @@ void engineUpload() {
     uMvp = glGetUniformLocation(program, "uMvp");
     uHasTex = glGetUniformLocation(program, "uHasTex");
     uPoints = glGetUniformLocation(program, "uPoints");
+    uPointSize = glGetUniformLocation(program, "uPointSize");
     const char* lineVs = R"(#version 300 es
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aCol;
@@ -768,6 +812,21 @@ void engineDraw() {
     const bool hasTex = piece.tex && piece.tw > 0 && !piece.uploadTex;
     glUniform1i(uHasTex, hasTex ? 1 : 0);
     glUniform1i(uPoints, piece.mesh.points ? 1 : 0);
+    if (piece.mesh.points) {
+      const float ex = piece.mesh.maxX - piece.mesh.minX;
+      const float ey = piece.mesh.maxY - piece.mesh.minY;
+      const float ez = piece.mesh.maxZ - piece.mesh.minZ;
+      const float diag = std::sqrt(ex * ex + ey * ey + ez * ez) * std::max(piece.scale, 1e-4f);
+      const float count = std::max(1.f, static_cast<float>(piece.mesh.position.size() / 3));
+      const float world = std::max(diag / std::sqrt(count) * 0.85f, diag * 0.0004f);
+      const float visible = 2.f * std::max(distance, 1e-4f) * std::tan(0.45f);
+      const float pixels = world / (visible / static_cast<float>(std::max(viewH, 1)));
+      glUniform1f(uPointSize, std::max(1.4f, std::min(pixels, 5.f)));
+      glDepthMask(GL_FALSE);
+    } else {
+      glUniform1f(uPointSize, 1.f);
+      glDepthMask(GL_TRUE);
+    }
     if (hasTex) {
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, piece.tex);
@@ -775,6 +834,7 @@ void engineDraw() {
     glBindVertexArray(piece.vao);
     if (piece.mesh.points) glDrawArrays(GL_POINTS, 0, piece.indexCount);
     else glDrawElements(GL_TRIANGLES, piece.indexCount, GL_UNSIGNED_INT, nullptr);
+    if (piece.mesh.points) glDepthMask(GL_TRUE);
   }
   drawOverlays(proj, view);
   if (wantShot) {
@@ -1484,9 +1544,9 @@ bool engineBeginDrag(float x, float y, float viewWidth, float viewHeight) {
       onModel = x >= minX - pad && x <= maxX + pad && y >= minY - pad && y <= maxY + pad;
     }
   }
-  if (!onModel) return false;
+  if (!onModel) dragAxis = -1;
+  else dragAxis = axis;
   dragOn = true;
-  dragAxis = axis;
   dragX = x;
   dragY = y;
   return true;
@@ -1526,28 +1586,30 @@ void engineDrag(float x, float y) {
     const float ly = (piece->mesh.minY + piece->mesh.maxY) * 0.5f;
     const float lz = (piece->mesh.minZ + piece->mesh.maxZ) * 0.5f;
     float osx, osy, sx, sy;
-    if (!project(mvp, lx, ly, lz, osx, osy)) return;
     float local[3] = {lx, ly, lz};
     const float len = gizmoLength(*piece);
     local[dragAxis] += len / std::max(piece->scale, 1e-4f);
-    if (!project(mvp, local[0], local[1], local[2], sx, sy)) return;
-    const float adx = sx - osx;
-    const float ady = sy - osy;
-    const float alen = std::sqrt(adx * adx + ady * ady);
-    if (alen < 8.f) return;
-    const float along = (dx * adx + dy * ady) / alen;
-    float model[16];
-    pieceMatrix(*piece, model);
-    float ax = model[dragAxis * 4];
-    float ay = model[dragAxis * 4 + 1];
-    float az = model[dragAxis * 4 + 2];
-    const float axisLen = std::sqrt(ax * ax + ay * ay + az * az);
-    if (axisLen < 1e-6f) return;
-    const float world = len * (along / alen);
-    piece->x += ax / axisLen * world;
-    piece->y += ay / axisLen * world;
-    piece->z += az / axisLen * world;
-    return;
+    if (project(mvp, lx, ly, lz, osx, osy) && project(mvp, local[0], local[1], local[2], sx, sy)) {
+      const float adx = sx - osx;
+      const float ady = sy - osy;
+      const float alen = std::sqrt(adx * adx + ady * ady);
+      if (alen >= 8.f) {
+        const float along = (dx * adx + dy * ady) / alen;
+        float model[16];
+        pieceMatrix(*piece, model);
+        float ax = model[dragAxis * 4];
+        float ay = model[dragAxis * 4 + 1];
+        float az = model[dragAxis * 4 + 2];
+        const float axisLen = std::sqrt(ax * ax + ay * ay + az * az);
+        if (axisLen >= 1e-6f) {
+          const float world = len * (along / alen);
+          piece->x += ax / axisLen * world;
+          piece->y += ay / axisLen * world;
+          piece->z += az / axisLen * world;
+          return;
+        }
+      }
+    }
   }
   float view[16], proj[16];
   currentCamera(proj, view);

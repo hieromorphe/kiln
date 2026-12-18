@@ -6,7 +6,7 @@ if (EXISTS "${KILN_VERSION_FILE}")
   file(READ "${KILN_VERSION_FILE}" KILN_VERSION)
   string(STRIP "${KILN_VERSION}" KILN_VERSION)
 else()
-  set(KILN_VERSION "1.0.43")
+  set(KILN_VERSION "1.0.44")
 endif()
 
 add_library(kiln SHARED

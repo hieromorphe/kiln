@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
         surface = findViewById(R.id.surface);
         surface.setListener(this::fillPose);
+        findViewById(R.id.touchLayer).setOnTouchListener((v, event) -> surface.handleTouch(event));
         notice = findViewById(R.id.notice);
         emptyCard = findViewById(R.id.emptyCard);
         emptyKicker = findViewById(R.id.emptyKicker);

@@ -6,7 +6,7 @@
 #include <vector>
 
 #ifndef KILN_VERSION
-#define KILN_VERSION "1.0.43"
+#define KILN_VERSION "1.0.44"
 #endif
 
 static int gTriangles = 0;

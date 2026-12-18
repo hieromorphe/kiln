@@ -85,6 +85,13 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+        <View
+            android:id="@+id/touchLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true" />
+
         <LinearLayout
             android:id="@+id/emptyCard"
             android:layout_width="match_parent"
@@ -513,7 +520,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Move, Rotate, or Scale, then drag the model. A colored axis keeps that drag on one axis. Drag empty space to turn the view. Pinch to zoom."
+                android:text="Move, Rotate, or Scale, then drag anywhere. The selected model follows your finger. Two fingers turn the view. Pinch to zoom."
                 android:textColor="#939aa6"
                 android:textSize="12sp" />
 

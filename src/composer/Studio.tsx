@@ -193,6 +193,8 @@ export function Studio() {
 
   const selected = snap?.models.find((model) => model.id === snap.selectedId) ?? null;
   const desktop = isDesktopApp();
+  const phone = typeof window !== "undefined" && window.kiln?.phone === true;
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.45";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -770,7 +772,7 @@ export function Studio() {
           </div>
           <div>
             <p className="brand-name">Kiln</p>
-            <p className="brand-sub">{desktop ? `Desktop app · ${import.meta.env.VITE_KILN_VERSION || "1.0.44"}` : "Web · 1.0.44"}</p>
+            <p className="brand-sub">{phone ? `Phone · ${versionLabel}` : desktop ? `Desktop app · ${versionLabel}` : `Web · ${versionLabel}`}</p>
           </div>
         </div>
         <nav className="modes" aria-label="Studio mode">
@@ -931,7 +933,7 @@ export function Studio() {
                   className="btn btn-primary"
                   disabled={Boolean(busy) || !engine}
                   onClick={() => {
-                    if (!desktop) {
+                    if (!window.kiln?.openFolder) {
                       folderRef.current?.click();
                       return;
                     }
@@ -952,7 +954,7 @@ export function Studio() {
                   className="btn"
                   disabled={Boolean(busy) || !engine}
                   onClick={() => {
-                    if (!desktop) {
+                    if (!window.kiln?.openFiles) {
                       filesRef.current?.click();
                       return;
                     }

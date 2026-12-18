@@ -20,7 +20,7 @@
     "desktop:renderer": "vite build --config desktop/vite.config.ts",
     "desktop:worker": "vite build --config desktop/worker.vite.config.ts",
     "desktop:win": "npm run desktop:renderer && npm run desktop:worker && npm --prefix desktop run dist:win",
-    "android:apk": "npm --prefix android exec -- ./gradlew assembleRelease --no-daemon",
+    "android:apk": "npm run desktop:renderer && rm -rf android/app/src/main/assets/www && cp -a desktop/renderer android/app/src/main/assets/www && npm --prefix android exec -- ./gradlew assembleRelease --no-daemon",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

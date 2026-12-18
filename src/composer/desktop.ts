@@ -8,6 +8,8 @@ export type DesktopPick = {
 
 export type KilnBridge = {
   desktop: true;
+  /** Packaged phone app. Same composer as desktop, with the phone's memory caps. */
+  phone?: true;
   openFolder?: () => Promise<DesktopPick[] | null>;
   openFiles?: () => Promise<DesktopPick[] | null>;
   pathForFile?: (file: File) => string;
@@ -25,7 +27,7 @@ declare global {
 }
 
 export function isDesktopApp() {
-  return typeof window !== "undefined" && window.kiln?.desktop === true;
+  return typeof window !== "undefined" && window.kiln?.desktop === true && window.kiln.phone !== true;
 }
 
 export async function filesFromPicks(chosen: DesktopPick[]): Promise<File[]> {

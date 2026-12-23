@@ -197,7 +197,7 @@ export function Studio() {
   const widePhone = phone && (window.kiln?.ramGb ?? 0) >= 10;
   const wide = desktop || widePhone;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.53";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.54";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;

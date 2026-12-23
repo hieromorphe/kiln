@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Points, PointsMaterial, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Points, PointsMaterial, Texture, Vector3 } from "three";
 import { countPoints, countTriangles, fitPointSize, isPoints, syncPointPixels } from "./materials.ts";
-import { replaceMeshesWithPoints } from "./point-cloud.ts";
+import { mapUv, replaceMeshesWithPoints } from "./point-cloud.ts";
 
 test("a mesh becomes points and keeps its material color", () => {
   const root = new Group();
@@ -118,4 +118,19 @@ test("a sharper still view cannot shrink a point below one screen pixel", () => 
   assert.equal(shader.uniforms.uMinPoint?.value, 1);
   syncPointPixels(root, 1.5);
   assert.equal(shader.uniforms.uMinPoint?.value, 1.5);
+});
+
+test("point colors follow the texture transform the mesh uses", () => {
+  const texture = new Texture();
+  texture.repeat.set(0.5, 0.25);
+  texture.offset.set(0.25, 0.2);
+  texture.flipY = false;
+  texture.updateMatrix();
+  const [u, v] = mapUv(0, 0, texture);
+  assert.ok(Math.abs(u - 0.25) < 1e-4);
+  assert.ok(Math.abs(v - 0.2) < 1e-4);
+  texture.flipY = true;
+  const flipped = mapUv(0, 0, texture);
+  assert.ok(Math.abs(flipped[0] - 0.25) < 1e-4);
+  assert.ok(Math.abs(flipped[1] - 0.8) < 1e-4);
 });

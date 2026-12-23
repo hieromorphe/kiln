@@ -8,6 +8,7 @@ import {
   PointsMaterial,
   RepeatWrapping,
   SRGBColorSpace,
+  Vector2,
   type Material,
   type Mesh,
   type Object3D,
@@ -107,7 +108,7 @@ function meshTriangles(mesh: Mesh) {
 function cloudFromVertices(mesh: Mesh, samplers: Map<string, Sampler | null>, budget: number) {
   const geometry = mesh.geometry;
   const position = geometry.getAttribute("position");
-  const uv = geometry.getAttribute("uv");
+  const uv = texcoord(geometry, material.map ?? null);
   const color = geometry.getAttribute("color");
   const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Paint;
   const tint = material.color ?? new Color(1, 1, 1);
@@ -155,7 +156,7 @@ function cloudFromSurface(mesh: Mesh, samplers: Map<string, Sampler | null>, bud
   const geometry = mesh.geometry;
   const position = geometry.getAttribute("position");
   const index = geometry.getIndex();
-  const uv = geometry.getAttribute("uv");
+  const uv = texcoord(geometry, material.map ?? null);
   const color = geometry.getAttribute("color");
   const triCount = index ? Math.floor(index.count / 3) : Math.floor(position.count / 3);
   const step = triCount > budget ? Math.ceil(triCount / budget) : 1;
@@ -231,6 +232,24 @@ function finishCloud(position: Float32Array, color: Float32Array, written: numbe
 
 type Sampler = (u: number, v: number) => [number, number, number];
 
+const uvTemp = new Vector2();
+
+function texcoord(geometry: BufferGeometry, texture: Texture | null) {
+  const channel = texture?.channel ?? 0;
+  const named = geometry.getAttribute(channel > 0 ? `uv${channel}` : "uv");
+  return named ?? geometry.getAttribute("uv");
+}
+
+/** Same UV math the mesh shader uses: transform, wrap, then flip. */
+export function mapUv(u: number, v: number, texture: Texture): [number, number] {
+  if (texture.matrixAutoUpdate) texture.updateMatrix();
+  uvTemp.set(u, v).applyMatrix3(texture.matrix);
+  let su = wrap(uvTemp.x, texture.wrapS);
+  let sv = wrap(uvTemp.y, texture.wrapT);
+  if (texture.flipY) sv = 1 - sv;
+  return [su, sv];
+}
+
 function samplerFor(texture: Texture, cache: Map<string, Sampler | null>) {
   const cached = cache.get(texture.uuid);
   if (cached !== undefined) return cached;
@@ -266,20 +285,41 @@ function makeSampler(texture: Texture): Sampler | null {
     return null;
   }
   const linear = texture.colorSpace === SRGBColorSpace;
-  const wrapU = texture.wrapS;
-  const wrapV = texture.wrapT;
-  const flipY = texture.flipY;
   return (u, v) => {
-    const uu = wrap(u, wrapU);
-    const vv = wrap(v, wrapV);
-    const x = Math.min(dw - 1, Math.max(0, Math.floor(uu * dw)));
-    const y = Math.min(dh - 1, Math.max(0, Math.floor((flipY ? 1 - vv : vv) * dh)));
-    const index = (y * dw + x) * 4;
-    const r = pixels[index] ?? 255;
-    const g = pixels[index + 1] ?? 255;
-    const b = pixels[index + 2] ?? 255;
-    return [linear ? srgbToLinear(r) : r / 255, linear ? srgbToLinear(g) : g / 255, linear ? srgbToLinear(b) : b / 255];
+    const [su, sv] = mapUv(u, v, texture);
+    return bilinear(pixels, dw, dh, su, sv, linear);
   };
+}
+
+function bilinear(
+  pixels: Uint8ClampedArray,
+  dw: number,
+  dh: number,
+  su: number,
+  sv: number,
+  linear: boolean,
+): [number, number, number] {
+  const x = su * dw - 0.5;
+  const y = sv * dh - 0.5;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const tx = x - x0;
+  const ty = y - y0;
+  const c00 = texel(pixels, dw, dh, x0, y0);
+  const c10 = texel(pixels, dw, dh, x0 + 1, y0);
+  const c01 = texel(pixels, dw, dh, x0, y0 + 1);
+  const c11 = texel(pixels, dw, dh, x0 + 1, y0 + 1);
+  const r = c00[0] * (1 - tx) * (1 - ty) + c10[0] * tx * (1 - ty) + c01[0] * (1 - tx) * ty + c11[0] * tx * ty;
+  const g = c00[1] * (1 - tx) * (1 - ty) + c10[1] * tx * (1 - ty) + c01[1] * (1 - tx) * ty + c11[1] * tx * ty;
+  const b = c00[2] * (1 - tx) * (1 - ty) + c10[2] * tx * (1 - ty) + c01[2] * (1 - tx) * ty + c11[2] * tx * ty;
+  return [linear ? srgbToLinear(r) : r / 255, linear ? srgbToLinear(g) : g / 255, linear ? srgbToLinear(b) : b / 255];
+}
+
+function texel(pixels: Uint8ClampedArray, dw: number, dh: number, x: number, y: number): [number, number, number] {
+  const sx = Math.min(dw - 1, Math.max(0, x));
+  const sy = Math.min(dh - 1, Math.max(0, y));
+  const index = (sy * dw + sx) * 4;
+  return [pixels[index] ?? 255, pixels[index + 1] ?? 255, pixels[index + 2] ?? 255];
 }
 
 function wrap(value: number, mode: number) {

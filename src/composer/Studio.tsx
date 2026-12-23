@@ -197,7 +197,7 @@ export function Studio() {
   const widePhone = phone && (window.kiln?.ramGb ?? 0) >= 10;
   const wide = desktop || widePhone;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.55";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.56";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -1274,7 +1274,7 @@ export function Studio() {
                             setNotice({
                               tone: "ok",
                               text: result.textured
-                                ? `Point cloud. ${drawn} The photo is now the point color, and the mesh was replaced.`
+                                ? `Point cloud. ${drawn} The photo stays on the points, and the mesh was replaced.`
                                 : `Point cloud. ${drawn} The mesh was replaced. Download GLB or OBJ to save it.`,
                             });
                           })
@@ -1294,7 +1294,7 @@ export function Studio() {
                     </button>
                   </div>
                   <p className="note">
-                    OBJ, GLB, and glTF become points on the surface. A photo is baked into the colors. Duplicate first if you still want the mesh.
+                    OBJ, GLB, and glTF become points on the surface. The model's photo stays on those points. Duplicate first if you still want the mesh.
                   </p>
                   {snap?.trs ? (
                     <TrsFields

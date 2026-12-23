@@ -24,6 +24,8 @@ type Paint = Material & {
   color?: Color;
   map?: Texture | null;
   vertexColors?: boolean;
+  opacity?: number;
+  alphaTest?: number;
 };
 
 export type CloudSwap = {
@@ -73,15 +75,8 @@ export async function replaceMeshesWithPoints(
       triangles += meshTriangles(mesh);
       available += built.available;
       if (built.geometry.userData.textured === true) textured = true;
-      const cloud = new Points(
-        built.geometry,
-        new PointsMaterial({
-          color: 0xffffff,
-          size: 0.01,
-          sizeAttenuation: true,
-          vertexColors: true,
-        }),
-      );
+      const photo = built.map;
+      const cloud = new Points(built.geometry, pointMaterial(built.tint, photo, built.opacity, built.alphaTest));
       cloud.name = mesh.name;
       cloud.visible = mesh.visible;
       cloud.position.copy(mesh.position);
@@ -128,6 +123,20 @@ export async function replaceMeshesWithPoints(
     for (const geometry of pending) geometry.dispose();
     throw err;
   }
+}
+
+function pointMaterial(tint: Color, map: Texture | null, opacity: number, alphaTest: number) {
+  return new PointsMaterial({
+    color: tint,
+    map,
+    size: 0.01,
+    sizeAttenuation: true,
+    vertexColors: !map,
+    opacity,
+    transparent: opacity < 1,
+    alphaTest,
+    depthWrite: true,
+  });
 }
 
 const CHUNK = 24_000;
@@ -185,23 +194,33 @@ async function cloudFromVertices(mesh: Mesh, samplers: Map<string, Sampler | nul
   const uv = texcoord(geometry, material.map ?? null);
   const color = geometry.getAttribute("color");
   const tint = material.color ?? new Color(1, 1, 1);
-  const sampler = material.map && uv ? samplerFor(material.map, samplers) : null;
+  const photo = Boolean(material.map && uv);
+  const sampler = !photo && material.map && uv ? samplerFor(material.map, samplers) : null;
   const useVertex = Boolean(color) && material.vertexColors !== false;
   const step = position.count > budget ? Math.ceil(position.count / budget) : 1;
   const kept = Math.ceil(position.count / step);
   const nextPos = new Float32Array(kept * 3);
-  const nextCol = new Float32Array(kept * 3);
+  const nextUv = photo ? new Float32Array(kept * 2) : null;
+  const nextCol = nextUv ? null : new Float32Array(kept * 3);
   const at = readComp(position);
   const atUv = uv ? readComp(uv) : null;
   const atColor = color ? readComp(color) : null;
+  const used = referenced(geometry.getIndex(), position.count);
   let written = 0;
   let batch = 0;
   for (let i = 0; i < position.count && written < kept; i += step) {
+    pace.seen += step;
+    batch += 1;
+    if (used && used[i] !== 1) {
+      if (batch >= CHUNK) {
+        batch = 0;
+        await breathe(pace);
+      }
+      continue;
+    }
     const x = at(i, 0);
     const y = at(i, 1);
     const z = at(i, 2);
-    pace.seen += step;
-    batch += 1;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
       if (batch >= CHUNK) {
         batch = 0;
@@ -209,36 +228,48 @@ async function cloudFromVertices(mesh: Mesh, samplers: Map<string, Sampler | nul
       }
       continue;
     }
-    let r = tint.r;
-    let g = tint.g;
-    let b = tint.b;
-    if (sampler && atUv) {
-      const sample = sampler(atUv(i, 0), atUv(i, 1));
-      r *= sample[0];
-      g *= sample[1];
-      b *= sample[2];
-    }
-    if (useVertex && atColor && !(sampler && atUv)) {
-      const cr = atColor(i, 0);
-      const cg = color.itemSize > 1 ? atColor(i, 1) : cr;
-      const cb = color.itemSize > 2 ? atColor(i, 2) : cr;
-      r *= Number.isFinite(cr) ? cr : 1;
-      g *= Number.isFinite(cg) ? cg : 1;
-      b *= Number.isFinite(cb) ? cb : 1;
-    }
     nextPos[written * 3] = x;
     nextPos[written * 3 + 1] = y;
     nextPos[written * 3 + 2] = z;
-    nextCol[written * 3] = r;
-    nextCol[written * 3 + 1] = g;
-    nextCol[written * 3 + 2] = b;
+    if (nextUv && atUv) {
+      nextUv[written * 2] = atUv(i, 0);
+      nextUv[written * 2 + 1] = atUv(i, 1);
+    } else if (nextCol) {
+      let r = tint.r;
+      let g = tint.g;
+      let b = tint.b;
+      if (sampler && atUv) {
+        const sample = sampler(atUv(i, 0), atUv(i, 1));
+        r *= sample[0];
+        g *= sample[1];
+        b *= sample[2];
+      }
+      if (useVertex && atColor && !(sampler && atUv)) {
+        const cr = atColor(i, 0);
+        const cg = color.itemSize > 1 ? atColor(i, 1) : cr;
+        const cb = color.itemSize > 2 ? atColor(i, 2) : cr;
+        r *= Number.isFinite(cr) ? cr : 1;
+        g *= Number.isFinite(cg) ? cg : 1;
+        b *= Number.isFinite(cb) ? cb : 1;
+      }
+      nextCol[written * 3] = r;
+      nextCol[written * 3 + 1] = g;
+      nextCol[written * 3 + 2] = b;
+    }
     written += 1;
     if (batch >= CHUNK) {
       batch = 0;
       await breathe(pace);
     }
   }
-  return { geometry: finishCloud(nextPos, nextCol, written, Boolean(sampler)), available: position.count };
+  return {
+    geometry: finishCloud(nextPos, nextCol, written, photo, nextUv),
+    available: position.count,
+    map: photo ? (material.map ?? null) : null,
+    tint,
+    opacity: material.opacity ?? 1,
+    alphaTest: material.alphaTest ?? 0,
+  };
 }
 
 async function cloudFromSurface(mesh: Mesh, samplers: Map<string, Sampler | null>, budget: number, pace: Pace) {
@@ -320,7 +351,15 @@ async function cloudFromSurface(mesh: Mesh, samplers: Map<string, Sampler | null
       await breathe(pace);
     }
   }
-  return { geometry: finishCloud(nextPos, nextCol, written, textured), available: triCount };
+  const first = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Paint;
+  return {
+    geometry: finishCloud(nextPos, nextCol, written, textured),
+    available: triCount,
+    map: null,
+    tint: first.color ?? new Color(1, 1, 1),
+    opacity: first.opacity ?? 1,
+    alphaTest: first.alphaTest ?? 0,
+  };
 }
 
 function readComp(attribute: { itemSize: number; normalized: boolean; array?: ArrayLike<number>; getComponent: (index: number, component: number) => number; isInterleavedBufferAttribute?: boolean }) {
@@ -343,12 +382,24 @@ function materialAt(mesh: Mesh, triangle: number): Material {
   return materials[0]!;
 }
 
-function finishCloud(position: Float32Array, color: Float32Array, written: number, textured: boolean) {
+function finishCloud(position: Float32Array, color: Float32Array | null, written: number, textured: boolean, uv: Float32Array | null = null) {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(written === position.length / 3 ? position : position.slice(0, written * 3), 3));
-  geometry.setAttribute("color", new BufferAttribute(written === color.length / 3 ? color : color.slice(0, written * 3), 3));
+  if (color) geometry.setAttribute("color", new BufferAttribute(written === color.length / 3 ? color : color.slice(0, written * 3), 3));
+  if (uv) geometry.setAttribute("uv", new BufferAttribute(written === uv.length / 2 ? uv : uv.slice(0, written * 2), 2));
   geometry.userData.textured = textured;
   return geometry;
+}
+
+function referenced(index: { count: number; array?: ArrayLike<number>; itemSize: number; normalized: boolean; getComponent: (i: number, c: number) => number; isInterleavedBufferAttribute?: boolean } | null, count: number) {
+  if (!index) return null;
+  const used = new Uint8Array(count);
+  const at = readComp(index);
+  for (let i = 0; i < index.count; i += 1) {
+    const vertex = at(i, 0);
+    if (vertex >= 0 && vertex < count) used[vertex] = 1;
+  }
+  return used;
 }
 
 type Sampler = (u: number, v: number) => [number, number, number];

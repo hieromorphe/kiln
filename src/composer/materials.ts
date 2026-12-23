@@ -408,7 +408,7 @@ export function fitPointSize(root: Object3D) {
     const count = Math.max(1, obj.geometry.getAttribute("position")?.count ?? 1);
     material.size = Math.max((diag / Math.sqrt(count)) * 0.85, diag * 0.0004);
     material.sizeAttenuation = true;
-    if (obj.geometry.getAttribute("color")) material.vertexColors = true;
+    if (obj.geometry.getAttribute("color") && !material.map) material.vertexColors = true;
     keepPointCoverage(material);
     material.needsUpdate = true;
   });
@@ -421,7 +421,9 @@ function thinPointGeometry(geometry: BufferGeometry, budget: number) {
   const count = Math.ceil(position.count / step);
   const nextPos = new Float32Array(count * 3);
   const color = geometry.getAttribute("color");
+  const uv = geometry.getAttribute("uv");
   const nextCol = color ? new Float32Array(count * color.itemSize) : null;
+  const nextUv = uv ? new Float32Array(count * uv.itemSize) : null;
   let written = 0;
   for (let i = 0; i < position.count && written < count; i += step) {
     nextPos[written * 3] = position.getX(i);
@@ -430,11 +432,15 @@ function thinPointGeometry(geometry: BufferGeometry, budget: number) {
     if (nextCol && color) {
       for (let channel = 0; channel < color.itemSize; channel += 1) nextCol[written * color.itemSize + channel] = color.getComponent(i, channel);
     }
+    if (nextUv && uv) {
+      for (let channel = 0; channel < uv.itemSize; channel += 1) nextUv[written * uv.itemSize + channel] = uv.getComponent(i, channel);
+    }
     written += 1;
   }
   const next = new BufferGeometry();
   next.setAttribute("position", new BufferAttribute(nextPos.subarray(0, written * 3), 3));
   if (nextCol && color) next.setAttribute("color", new BufferAttribute(nextCol.subarray(0, written * color.itemSize), color.itemSize));
+  if (nextUv && uv) next.setAttribute("uv", new BufferAttribute(nextUv.subarray(0, written * uv.itemSize), uv.itemSize));
   geometry.dispose();
   return next;
 }

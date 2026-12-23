@@ -587,17 +587,17 @@ export class StudioEngine {
     this.uniquifyGeometries(model.object);
     const swap = await replaceMeshesWithPoints(model.object, undefined, onProgress, signal);
     if (swap.created.length === 0) return empty;
+    for (const cloud of swap.created) retainObject(cloud, this.counts);
     if (swap.detached.length > 0) {
       const trash = new Group();
       for (const mesh of swap.detached) trash.add(mesh);
       releaseObject(trash, this.counts);
     }
-    for (const cloud of swap.created) retainObject(cloud, this.counts);
     this.pointRatio = -1;
     model.triangles = countTriangles(model.object);
     model.bytes = estimateBytes(model.object);
     const note = swap.textured
-      ? `Point cloud, ${formatCount(swap.points)} points. The photo is now the point color.`
+      ? `Point cloud, ${formatCount(swap.points)} points. The photo stays on the points.`
       : `Point cloud, ${formatCount(swap.points)} points.`;
     if (!model.warnings.includes(note)) model.warnings = [...model.warnings, note];
     this.syncGizmo();

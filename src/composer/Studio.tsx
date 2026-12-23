@@ -197,7 +197,7 @@ export function Studio() {
   const widePhone = phone && (window.kiln?.ramGb ?? 0) >= 10;
   const wide = desktop || widePhone;
   const roomy = desktop || phone;
-  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.54";
+  const versionLabel = import.meta.env.VITE_KILN_VERSION || "1.0.55";
 
   useEffect(() => {
     if (!selected?.id || !engine) return;
@@ -1139,39 +1139,85 @@ export function Studio() {
                       <Copy size={16} />
                       Duplicate
                     </button>
-                    <button type="button" className="btn" onClick={() => engine?.fixNormals(selected.id)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={Boolean(busy)}
+                      onClick={() => {
+                        const id = selected.id;
+                        const current = engine;
+                        if (!current) return;
+                        const started = Date.now();
+                        setNotice(null);
+                        setBusy({ title: "Fixing normals…", detail: "One pass over the surface.", progress: null, started });
+                        window.setTimeout(() => {
+                          current.fixNormals(id);
+                          if (!alive.current) return;
+                          setBusy(null);
+                          setNotice({ tone: "ok", text: "Normals rebuilt." });
+                        }, 40);
+                      }}
+                    >
                       Fix normals
                     </button>
                     <button
                       type="button"
                       className="btn"
+                      disabled={Boolean(busy)}
                       title="Drop faces that sit entirely on blank border padding. Real surfaces stay."
                       onClick={() => {
                         const id = selected.id;
                         const current = engine;
                         if (!current) return;
-                        setNotice({ tone: "ok", text: "Trimming empty texture…" });
-                        window.setTimeout(() => {
-                          const stats = current.trimEmpty(id);
-                          if (stats.removed > 0) {
-                            setNotice({
-                              tone: "ok",
-                              text: `Removed ${formatCount(stats.removed)} triangles on empty texture padding.`,
-                            });
-                          } else if (stats.skipped) {
-                            setNotice({
-                              tone: "warn",
-                              text: "That would delete almost the whole scan, so Kiln left it in place.",
-                            });
-                          } else if (stats.cutout) {
-                            setNotice({
-                              tone: "ok",
-                              text: "Transparent parts of the texture are now cut out instead of drawn solid.",
-                            });
-                          } else {
-                            setNotice({ tone: "warn", text: "No empty texture padding found on this model." });
-                          }
-                        }, 40);
+                        const abort = new AbortController();
+                        const started = Date.now();
+                        setNotice(null);
+                        setBusy({
+                          title: "Trimming empty texture…",
+                          detail: "Checking the surface.",
+                          progress: 0.02,
+                          started,
+                          cancel: () => abort.abort(),
+                        });
+                        void current
+                          .trimEmpty(
+                            id,
+                            (progress) => {
+                              if (alive.current) setBusy({ ...progress, started, cancel: () => abort.abort() });
+                            },
+                            abort.signal,
+                          )
+                          .then((stats) => {
+                            if (!alive.current) return;
+                            setBusy(null);
+                            if (stats.removed > 0) {
+                              setNotice({
+                                tone: "ok",
+                                text: `Removed ${formatCount(stats.removed)} triangles on empty texture padding.`,
+                              });
+                            } else if (stats.skipped) {
+                              setNotice({
+                                tone: "warn",
+                                text: "That would delete almost the whole scan, so Kiln left it in place.",
+                              });
+                            } else if (stats.cutout) {
+                              setNotice({
+                                tone: "ok",
+                                text: "Transparent parts of the texture are now cut out instead of drawn solid.",
+                              });
+                            } else {
+                              setNotice({ tone: "warn", text: "No empty texture padding found on this model." });
+                            }
+                          })
+                          .catch((err) => {
+                            if (!alive.current) return;
+                            setBusy(null);
+                            if (abort.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+                              setNotice({ tone: "warn", text: "Trim cancelled." });
+                              return;
+                            }
+                            setNotice({ tone: "error", text: errorText(err) });
+                          });
                       }}
                     >
                       <Eraser size={16} />
@@ -1182,38 +1228,65 @@ export function Studio() {
                     <button
                       type="button"
                       className="btn"
-                      disabled={selected.locked || selected.triangles <= 0}
+                      disabled={Boolean(busy) || selected.locked || selected.triangles <= 0}
                       title="Replace this mesh with points. A photo on the model is baked into the point colors."
                       onClick={() => {
                         const id = selected.id;
                         const current = engine;
                         if (!current) return;
-                        setNotice({ tone: "ok", text: "Converting to a point cloud…" });
-                        window.setTimeout(() => {
-                          const result = current.convertToPointCloud(id);
-                          if (result.status === "already") {
-                            setNotice({ tone: "warn", text: "This model is already a point cloud." });
-                            return;
-                          }
-                          if (result.status === "locked") {
-                            setNotice({ tone: "warn", text: "Unlock the model before converting it." });
-                            return;
-                          }
-                          if (result.status !== "ok") {
-                            setNotice({ tone: "warn", text: "This model has no triangles to convert." });
-                            return;
-                          }
-                          const drawn =
-                            result.source > result.points
-                              ? `Drawing ${formatCount(result.points)} of ${formatCount(result.source)} points.`
-                              : `${formatCount(result.points)} points.`;
-                          setNotice({
-                            tone: "ok",
-                            text: result.textured
-                              ? `Point cloud. ${drawn} The photo is now the point color, and the mesh was replaced.`
-                              : `Point cloud. ${drawn} The mesh was replaced. Download GLB or OBJ to save it.`,
+                        const abort = new AbortController();
+                        const started = Date.now();
+                        setNotice(null);
+                        setBusy({
+                          title: "Converting to a point cloud…",
+                          detail: "Reading the surface.",
+                          progress: 0.02,
+                          started,
+                          cancel: () => abort.abort(),
+                        });
+                        void current
+                          .convertToPointCloud(
+                            id,
+                            (progress) => {
+                              if (alive.current) setBusy({ ...progress, started, cancel: () => abort.abort() });
+                            },
+                            abort.signal,
+                          )
+                          .then((result) => {
+                            if (!alive.current) return;
+                            setBusy(null);
+                            if (result.status === "already") {
+                              setNotice({ tone: "warn", text: "This model is already a point cloud." });
+                              return;
+                            }
+                            if (result.status === "locked") {
+                              setNotice({ tone: "warn", text: "Unlock the model before converting it." });
+                              return;
+                            }
+                            if (result.status !== "ok") {
+                              setNotice({ tone: "warn", text: "This model has no triangles to convert." });
+                              return;
+                            }
+                            const drawn =
+                              result.source > result.points
+                                ? `Drawing ${formatCount(result.points)} of ${formatCount(result.source)} points.`
+                                : `${formatCount(result.points)} points.`;
+                            setNotice({
+                              tone: "ok",
+                              text: result.textured
+                                ? `Point cloud. ${drawn} The photo is now the point color, and the mesh was replaced.`
+                                : `Point cloud. ${drawn} The mesh was replaced. Download GLB or OBJ to save it.`,
+                            });
+                          })
+                          .catch((err) => {
+                            if (!alive.current) return;
+                            setBusy(null);
+                            if (abort.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+                              setNotice({ tone: "warn", text: "Point cloud conversion cancelled. The mesh is unchanged." });
+                              return;
+                            }
+                            setNotice({ tone: "error", text: errorText(err) });
                           });
-                        }, 40);
                       }}
                     >
                       <CircleDot size={16} />

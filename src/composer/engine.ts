@@ -38,7 +38,7 @@ import {
 import { centerRoot, finiteBox, groundRoot, scaleRootTo } from "@/composer/transform";
 import { clearRebaseAnchor } from "@/composer/rebase";
 import { trimEmptySurfaces, type TrimStats } from "@/composer/trim";
-import type { Mode, PreparedModel, Snapshot, TransformMode, TRS } from "@/composer/types";
+import type { Mode, PreparedModel, ProgressUpdate, Snapshot, TransformMode, TRS } from "@/composer/types";
 import type { ScenePiece } from "@/composer/scene-store";
 import { composeLayout, type Measured } from "@/composer/compose";
 import { replaceMeshesWithPoints } from "@/composer/point-cloud";
@@ -545,13 +545,13 @@ export class StudioEngine {
     recomputeNormals(model.object);
   }
 
-  trimEmpty(id: string): TrimStats {
+  async trimEmpty(id: string, onProgress?: (progress: ProgressUpdate) => void, signal?: AbortSignal): Promise<TrimStats> {
     const empty: TrimStats = { removed: 0, kept: 0, cutout: false, skipped: false };
     const model = this.find(id);
     if (!model) return empty;
     try {
       this.uniquifyGeometries(model.object);
-      const stats = trimEmptySurfaces(model.object, { force: true });
+      const stats = await trimEmptySurfaces(model.object, { force: true, onProgress, signal });
       model.triangles = countTriangles(model.object);
       if (stats.removed > 0) {
         const note = `Removed ${formatCount(stats.removed)} triangles on empty texture padding.`;
@@ -565,12 +565,17 @@ export class StudioEngine {
         }
       }
       return stats;
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
       return empty;
     }
   }
 
-  convertToPointCloud(id: string): { status: "ok" | "locked" | "already" | "empty"; points: number; source: number; textured: boolean } {
+  async convertToPointCloud(
+    id: string,
+    onProgress?: (progress: ProgressUpdate) => void,
+    signal?: AbortSignal,
+  ): Promise<{ status: "ok" | "locked" | "already" | "empty"; points: number; source: number; textured: boolean }> {
     const model = this.find(id);
     const empty = { status: "empty" as const, points: 0, source: 0, textured: false };
     if (!model) return empty;
@@ -580,7 +585,7 @@ export class StudioEngine {
       return { status: points > 0 ? "already" : "empty", points, source: points, textured: false };
     }
     this.uniquifyGeometries(model.object);
-    const swap = replaceMeshesWithPoints(model.object);
+    const swap = await replaceMeshesWithPoints(model.object, undefined, onProgress, signal);
     if (swap.created.length === 0) return empty;
     if (swap.detached.length > 0) {
       const trash = new Group();

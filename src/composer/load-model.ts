@@ -307,7 +307,9 @@ async function finishTrim(
     progress: 0.86,
   });
   await nextFrame();
-  const stats = trimEmptySurfaces(parsed);
+  const stats = await trimEmptySurfaces(parsed, {
+    onProgress: (progress) => onProgress({ ...progress, progress: 0.86 + (progress.progress ?? 0) * 0.04 }),
+  });
   if (stats.removed > 0) {
     warnings.push(
       `Removed ${formatCount(stats.removed)} triangles of empty texture padding.`,

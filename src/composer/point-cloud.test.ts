@@ -4,11 +4,11 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandard
 import { countPoints, countTriangles, fitPointSize, isPoints, syncPointPixels } from "./materials.ts";
 import { mapUv, replaceMeshesWithPoints } from "./point-cloud.ts";
 
-test("a mesh becomes points and keeps its material color", () => {
+test("a mesh becomes points and keeps its material color", async () => {
   const root = new Group();
   const material = new MeshStandardMaterial({ color: 0x3366ff, vertexColors: false });
   root.add(new Mesh(new BoxGeometry(1, 1, 1), material));
-  const swap = replaceMeshesWithPoints(root, 100);
+  const swap = await replaceMeshesWithPoints(root, 100);
   assert.equal(countTriangles(root), 0);
   assert.ok(swap.points > 0);
   assert.ok(swap.points <= 24);
@@ -21,7 +21,7 @@ test("a mesh becomes points and keeps its material color", () => {
   });
 });
 
-test("vertex colors are kept when the mesh uses them", () => {
+test("vertex colors are kept when the mesh uses them", async () => {
   const geometry = new BoxGeometry(1, 1, 1);
   const position = geometry.getAttribute("position");
   const colors = new Float32Array(position.count * 3);
@@ -33,7 +33,7 @@ test("vertex colors are kept when the mesh uses them", () => {
   geometry.setAttribute("color", new BufferAttribute(colors, 3));
   const root = new Group();
   root.add(new Mesh(geometry, new MeshStandardMaterial({ color: 0xffffff, vertexColors: true })));
-  replaceMeshesWithPoints(root);
+  await replaceMeshesWithPoints(root);
   root.traverse((obj) => {
     if (!isPoints(obj)) return;
     const color = obj.geometry.getAttribute("color");
@@ -43,14 +43,14 @@ test("vertex colors are kept when the mesh uses them", () => {
   });
 });
 
-test("a nested mesh stays in the scene after the parents become points", () => {
+test("a nested mesh stays in the scene after the parents become points", async () => {
   const root = new Group();
   const parent = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0xffffff }));
   const child = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), new MeshStandardMaterial({ color: 0x00ff00 }));
   child.position.set(0, 2, 0);
   parent.add(child);
   root.add(parent);
-  const swap = replaceMeshesWithPoints(root);
+  const swap = await replaceMeshesWithPoints(root);
   assert.equal(countTriangles(root), 0);
   assert.equal(countPoints(root), 48);
   assert.equal(swap.detached.length, 2);
@@ -68,15 +68,15 @@ test("a nested mesh stays in the scene after the parents become points", () => {
   assert.ok(ys.some((y) => y < 1));
 });
 
-test("a dense mesh is thinned to the point budget", () => {
+test("a dense mesh is thinned to the point budget", async () => {
   const root = new Group();
   root.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial()));
-  const swap = replaceMeshesWithPoints(root, 5);
+  const swap = await replaceMeshesWithPoints(root, 5);
   assert.ok(swap.source > swap.points);
   assert.equal(swap.points, 5);
 });
 
-test("a mesh with two materials samples both colors", () => {
+test("a mesh with two materials samples both colors", async () => {
   const geometry = new BoxGeometry(1, 1, 1);
   const index = geometry.getIndex();
   assert.ok(index);
@@ -88,7 +88,7 @@ test("a mesh with two materials samples both colors", () => {
   const blue = new MeshStandardMaterial({ color: 0x0000ff });
   const root = new Group();
   root.add(new Mesh(geometry, [red, blue]));
-  replaceMeshesWithPoints(root);
+  await replaceMeshesWithPoints(root);
   const seen = new Set<string>();
   root.traverse((obj) => {
     if (!isPoints(obj)) return;

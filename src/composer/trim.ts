@@ -13,6 +13,8 @@ import {
   type Texture,
 } from "three";
 import { countTriangles, isMesh, isSharedTexture, materialsOf } from "@/composer/materials";
+import { formatCount } from "@/composer/format";
+import type { ProgressUpdate } from "@/composer/types";
 
 export type TrimStats = {
   removed: number;
@@ -52,18 +54,27 @@ const none: TrimStats = { removed: 0, kept: 0, cutout: false, skipped: false };
  * shared with a kept face leaves the triangle in place. Android uses the same
  * rule in trim.cpp.
  */
-export function trimEmptySurfaces(root: Object3D, options?: { force?: boolean }): TrimStats {
+export async function trimEmptySurfaces(
+  root: Object3D,
+  options?: { force?: boolean; onProgress?: (progress: ProgressUpdate) => void; signal?: AbortSignal },
+): Promise<TrimStats> {
   if (typeof document === "undefined") {
     return { ...none, kept: countTriangles(root) };
   }
   try {
-    return trimRoot(root, options?.force === true);
-  } catch {
+    return await trimRoot(root, options?.force === true, options?.onProgress, options?.signal);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
     return { ...none, kept: countTriangles(root) };
   }
 }
 
-function trimRoot(root: Object3D, force: boolean): TrimStats {
+async function trimRoot(
+  root: Object3D,
+  force: boolean,
+  onProgress?: (progress: ProgressUpdate) => void,
+  signal?: AbortSignal,
+): Promise<TrimStats> {
   const meshes: Mesh[] = [];
   root.traverse((obj) => {
     if (!isMesh(obj) || !obj.geometry || (obj as { isInstancedMesh?: boolean }).isInstancedMesh) return;
@@ -83,14 +94,28 @@ function trimRoot(root: Object3D, force: boolean): TrimStats {
   const rasters = new Map<string, Raster | null>();
   let cutout = false;
 
-  const jobs = meshes.map((mesh) => {
+  const jobs: {
+    mesh: Mesh;
+    geometry: BufferGeometry;
+    reasons: Uint8Array;
+    spans: ReturnType<typeof groupSpans>;
+    triangles: number;
+  }[] = [];
+  let scanned = 0;
+  let scanTotal = 0;
+  for (const mesh of meshes) {
+    const indexCount = mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.getAttribute("position").count;
+    scanTotal += Math.floor(indexCount / 3);
+  }
+  for (const mesh of meshes) {
     const geometry = mesh.geometry;
     const indexCount = geometry.index ? geometry.index.count : geometry.getAttribute("position").count;
     const triangles = Math.floor(indexCount / 3);
     const reasons = new Uint8Array(triangles);
     const spans = groupSpans(geometry, indexCount);
     if (Object.keys(geometry.morphAttributes).length > 0) {
-      return { mesh, geometry, reasons, spans, triangles };
+      jobs.push({ mesh, geometry, reasons, spans, triangles });
+      continue;
     }
     const uv = geometry.getAttribute("uv");
     for (const span of spans) {
@@ -110,13 +135,23 @@ function trimRoot(root: Object3D, force: boolean): TrimStats {
         }
       }
       for (let tri = start; tri < end; tri += 1) {
+        scanned += 1;
+        if ((scanned & 16383) === 0) {
+          if (signal?.aborted) throw new DOMException("cancelled", "AbortError");
+          onProgress?.({
+            title: "Trimming empty texture…",
+            detail: scanTotal > 0 ? `${formatCount(scanned)} of ${formatCount(scanTotal)} triangles.` : "Checking the surface.",
+            progress: scanTotal > 0 ? scanned / scanTotal : null,
+          });
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
         if (!mapRaster && !alphaRaster) continue;
         const kind = triangleKind(geometry, tri, uv, standard, mapRaster, alphaRaster);
         if (kind !== KEEP) reasons[tri] = kind;
       }
     }
-    return { mesh, geometry, reasons, spans, triangles };
-  });
+    jobs.push({ mesh, geometry, reasons, spans, triangles });
+  }
 
   protectSeams(jobs);
 
